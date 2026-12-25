@@ -2,6 +2,7 @@
 // Columns follow the language selector: en, ja, es, fr, de, ru, pt.
 // prettier-ignore
 const translations = {
+  '原会话被占用，使用临时分支只读验收 · 查看指令和 DSH 报告': ['Original chat in use. Verifying in a temporary read-only branch · Show instructions and DSH report'],
   'Codex 只读验收 · 查看指令和 DSH 报告': ['Read-only verification · Show instructions and DSH report'],
   '自动接力设置或 DSH 模型已变化，请刷新后重试': ['Handoff settings or DSH model changed. Refresh and retry.'],
   '请先暂停自动接力': ['Switch to manual mode first'],

@@ -841,3 +841,52 @@ test('Timeline accepts only valid plan updates for the active Codex turn', async
   assert.equal(result.status, 'done')
   assert.deepEqual(plans, [[{ step: 'test', status: 'completed' }]])
 })
+
+test(
+  'only read-only handoff verification can fork an occupied CLI thread',
+  { skip: !process.env.TEST_CODEX, timeout: 25000 },
+  async (t) => {
+    const { opts, requests } = await localProvider(t, (n) =>
+      n === 1 ? 'original plan' : 'verified\n[PASS]',
+    )
+    let threadId
+    const plan = runTurn({
+      ...opts,
+      prompt: 'plan',
+      write: true,
+      onEvent(method, params) {
+        if (method === 'dsh/thread') threadId = params.threadId
+      },
+    })
+    assert.equal((await plan.done).status, 'done')
+    const desktop = openServer({ ...opts, experimentalApi: true })
+    t.after(() => desktop.close())
+    await desktop.call('thread/resume', { threadId, cwd: opts.cwd })
+    const events = []
+    const review = {
+      ...opts,
+      threadId,
+      write: false,
+      prompt: 'review DSH report',
+      interactive: true,
+      onEvent: (method, params) => events.push({ method, params }),
+    }
+    for (const extra of [{}, { verifying: true, write: true }]) {
+      const result = await runTurn({ ...review, ...extra }).done
+      assert.match(result.error, /already has an active writer/)
+    }
+    const result = await runTurn({ ...review, verifying: true }).done
+    assert.deepEqual(result, { status: 'done' })
+    assert.equal(requests.length, 2)
+    assert.match(JSON.stringify(requests[1].input), /original plan/)
+    assert.match(JSON.stringify(requests[1].input), /review DSH report/)
+    assert.ok(events.some((e) => e.method === 'dsh/verificationFork'))
+    assert.ok(!events.some((e) => e.method === 'dsh/thread'))
+    const original = await desktop.call('thread/read', {
+      threadId,
+      includeTurns: true,
+    })
+    assert.equal(original.thread.turns.length, 1)
+    await desktop.close()
+  },
+)

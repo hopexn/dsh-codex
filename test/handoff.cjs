@@ -2,6 +2,7 @@ const assert = require('node:assert/strict')
 const { withDsh } = require('./helpers/dsh-agent.cjs')
 const mode = process.env.TEST_HANDOFF || 'manual'
 const full = process.env.TEST_HANDOFF_ACCESS === 'full'
+let writer
 const hold = Promise.withResolvers()
 const verified = Promise.withResolvers()
 const seen = { cx: 0, dsh: 0 }
@@ -30,7 +31,10 @@ async function respond(req, res) {
         ),
         'DSH must run with the selected Codex access',
       )
-    if (step === 7 || (step === 3 && ['pause', 'background'].includes(mode)))
+    if (
+      step === 7 ||
+      (step === 3 && ['pause', 'background', 'occupied'].includes(mode))
+    )
       await hold.promise
     const tool = {
       6: [
@@ -142,7 +146,14 @@ async function respond(req, res) {
   })
   res.end()
 }
-async function exercise(page, project) {
+async function exercise(page, project, _url, cli) {
+  const currentThread = () =>
+    page.evaluate(async () => {
+      const { list } = await (await fetch('api/codex')).json()
+      const state = await (await fetch('api/codex?id=' + list[0].id)).json()
+      return state.list[0].threadId
+    })
+  let original
   const cx = page.locator('.dscx')
   const btn = (name) => cx.getByRole('button', { name, exact: true }).first()
   const editor = cx.getByRole('textbox', { name: '任务', exact: true })
@@ -182,6 +193,16 @@ async function exercise(page, project) {
     await editor.press('Enter')
     if (mode !== 'manual') {
       await editor.fill('保留草稿')
+      if (mode === 'occupied') {
+        await btn('转为手动').waitFor()
+        await cx.getByText('DSH 执行中', { exact: true }).waitFor()
+        original = await currentThread()
+        assert.ok(original)
+        const { openServer } = await import('../lib/app-server.js')
+        writer = openServer({ ...cli, experimentalApi: true })
+        await writer.call('thread/resume', { threadId: original, cwd: project })
+        hold.resolve()
+      }
       if (mode === 'pause') {
         await btn('转为手动').click()
         await cx.getByText(/已转为手动接力/).waitFor()
@@ -210,12 +231,16 @@ async function exercise(page, project) {
           .first()
           .click()
       }
-      const passed = ['auto', 'background'].includes(mode)
+      const passed = ['auto', 'background', 'occupied'].includes(mode)
       const label = passed ? '自动接力完成' : '已达返工上限'
       await cx.getByText(new RegExp(label)).waitFor({ timeout: 25000 })
       assert.equal(await editor.inputValue(), '保留草稿')
       assert.equal(seen.cx, mode === 'zero' ? 2 : 4)
       assert.equal(seen.dsh, mode === 'zero' ? 3 : 5)
+      if (mode === 'occupied') {
+        assert.equal(await currentThread(), original)
+        assert.equal(await cx.getByText(/使用临时分支只读验收/).count(), 2)
+      }
       assert.ok(seen.plan && seen.review)
       if (mode !== 'zero') assert.ok(seen.retry && seen.second && seen.checked)
       if (!passed) await btn('退回 DSH 修复').waitFor()
@@ -299,7 +324,10 @@ withDsh({
   chat: true,
   respond,
   exercise,
-  release: hold.resolve,
+  async release() {
+    hold.resolve()
+    await writer?.close()
+  },
 })
   .then(() => console.log('PASS', seen))
   .catch((e) => {

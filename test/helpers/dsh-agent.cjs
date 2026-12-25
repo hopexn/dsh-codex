@@ -322,7 +322,11 @@ wire_api = "responses"
 
     page = await launch(project, env)
     stage = null
-    await exercise(page, project, 'http://127.0.0.1:' + provider.address().port)
+    await exercise(page, project, 'http://127.0.0.1:' + provider.address().port, {
+      executable: TEST_CODEX,
+      cwd: project,
+      env,
+    })
   } catch (error) {
     if (stage) seen.stage = stage
     if (TEST_SCREENSHOTS && page)
@@ -335,7 +339,7 @@ wire_api = "responses"
         .catch(() => {})
     throw error
   } finally {
-    release?.()
+    await release?.()
     await browser?.close().catch(() => {})
     provider?.close()
     provider?.closeAllConnections()

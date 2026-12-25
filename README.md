@@ -85,6 +85,8 @@ In a local Codex chat, finish a plan and select **Delegate to DSH…**. Check th
 
 Read the report and choose **Verify with Codex** to send its last 12,000 characters to the original thread for a read-only check. An explicit final `[PASS]` marks success. For `[CHANGES]`, choose **Return to DSH** to send the findings back to the same chat. Without a verdict you can retry verification. These steps are manual by default. After a host restart, check the linked DSH chat for unfinished work. The plugin saves the link, never replays a write, and does not store reports in its session index. Requires App Server and compatible DSH session and subagent services.
 
+If another client holds the thread writer lock, verification uses a temporary read-only branch of the original thread. The verdict appears in the panel and can trigger rework. It is not saved in the original CLI history.
+
 **Automatic handoff.** Open **Codex settings → Models and tasks → Plan handoff** and turn on **Automatic handoff** before sending a plan with **Allow project edits** or **Full access**. A completed plan starts a DSH chat. When the chat and its subagents finish, Codex verifies the report. A request for changes sends the findings back to that same DSH chat and starts another check after it finishes. The default is two rework attempts (0–10). Zero runs the initial execution and verification only.
 
 The setting applies to new plans in this browser. A run continues while the panel is closed and can incur multiple model charges. **Switch to manual** lets the current turn finish without starting another. Stopping, changing permissions, an unclear verdict, or reaching the limit ends automatic progression. A host restart does not resume automation.

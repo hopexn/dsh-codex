@@ -524,7 +524,15 @@ function Transcript({
         return h(
           'details',
           { key: key || i, className: 'cx-verification' },
-          h('summary', null, tr('Codex 只读验收 · 查看指令和 DSH 报告')),
+          h(
+            'summary',
+            null,
+            tr(
+              message.temporaryReview
+                ? '原会话被占用，使用临时分支只读验收 · 查看指令和 DSH 报告'
+                : 'Codex 只读验收 · 查看指令和 DSH 报告',
+            ),
+          ),
           h('div', null, text),
         )
       const editable =
