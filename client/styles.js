@@ -73,6 +73,15 @@ html:not([data-platform]) [data-sidebar-drawer] [data-global-panel] .dscx .cx-ba
 .dscx button.cx-new { background:var(--ink); border-radius:11px; padding:8px 13px; color:var(--base); margin-left:5px }
 .dscx button.cx-new:enabled:hover {background:color-mix(in srgb,var(--ink) 84%,var(--base));color:var(--base)}
 .dscx .cx-workspace {display:flex;flex:1;min-height:0;position:relative}
+.dscx .cx-verification {margin:18px 0 10px;color:var(--sub);font-size:.93em}
+.dscx .cx-verification summary {cursor:pointer}
+.dscx .cx-verification div {white-space:pre-wrap;overflow-wrap:anywhere;padding:10px 0}
+.dscx .cx-handoff-start {display:inline-flex;align-items:center;gap:8px;margin:0 0 8px 8px;flex-wrap:wrap}
+.dscx .cx-handoff {border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin:10px 0 16px;display:grid;gap:10px;min-width:0}
+.dscx .cx-handoff .cx-flex {flex-wrap:wrap}
+.dscx .cx-handoff .cx-crop,.dscx .cx-handoff small,.dscx .cx-handoff-start small {color:var(--muted);font-size:.9em}
+.dscx .cx-handoff summary {cursor:pointer;color:var(--sub)}
+.dscx .cx-handoff details div {white-space:pre-wrap;overflow-wrap:anywhere;max-height:210px;overflow:auto;margin-top:8px}
 .dscx button.cx-review {padding:8px 12px;color:var(--accent);background:var(--blue-bg);margin-bottom:8px}
 .dscx .cx-tabs {display:flex;gap:4px;background:var(--soft);padding:3px;border-radius:10px;margin:3px 3px 6px}
 .dscx .cx-tabs button {flex:1;padding:6px;border-radius:8px;color:var(--muted)}

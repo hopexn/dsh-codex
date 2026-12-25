@@ -22,6 +22,7 @@ window.__ModuleLoader__.load({
     // @include markdown
     // @include review
     // @include tools
+    // @include handoff
     // @include conversation
     // @include sessions
     // @include projects

@@ -19,6 +19,7 @@ async function withDsh({
   seen,
   chat = false,
   native = false,
+  permissionMode,
   browse = false,
   timeline = false,
   release,
@@ -56,6 +57,7 @@ async function withDsh({
       ].join(path.delimiter),
       // Select DSH’s Web directory browser, never a system picker in tests.
       ...(browse && { SSH_CONNECTION: '127.0.0.1 1 127.0.0.1 22' }),
+      ...(permissionMode && { DSH_PERMISSION_MODE: permissionMode }),
       DSH_HOME: tmp + '/dsh',
       DSH_TELEMETRY_DISABLED: '1',
       DSH_CODEX_BIN: TEST_CODEX,
@@ -277,7 +279,7 @@ wire_api = "responses"
     ) {
       await button('继续').click()
       if (native) {
-        await button('登录').waitFor()
+        if (!chat) await button('登录').waitFor()
         await page.keyboard.press('Escape')
       } else if (!chat) await button('稍后配置').click()
     }

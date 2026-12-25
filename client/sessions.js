@@ -123,6 +123,11 @@ function useBackgroundTasks(active) {
 function taskLabel(s) {
   if (s.approvalsWaiting) return tr('待审批')
   if (s.questions || s.needsInput) return tr('待回答')
+  if (s.handoffStatus === 'waiting') return tr('DSH 等待处理')
+  if (['running', 'starting', 'stopping'].includes(s.handoffStatus))
+    return tr('DSH 执行中')
+  if (!activeStatus(s) && s.handoffStatus === 'ready') return tr('待验收')
+  if (!activeStatus(s) && s.handoffStatus === 'changes') return tr('待返工')
   if (s.queuePaused && !activeStatus(s)) return tr('队列已暂停')
   return tr(statuses[s.status]) || ''
 }
@@ -175,6 +180,10 @@ function taskGroups(list, unread) {
       tr('待审批'),
       tr('待回答'),
       tr('执行中'),
+      tr('DSH 执行中'),
+      tr('DSH 等待处理'),
+      tr('待验收'),
+      tr('待返工'),
       tr('队列已暂停'),
       tr('执行失败'),
       tr('已完成未读'),
@@ -182,7 +191,20 @@ function taskGroups(list, unread) {
     ].map((name) => [name, []]),
   )
   for (const s of list) {
-    if (!s.needsInput && !activeStatus(s) && !s.queuePaused && !unread(s))
+    if (
+      !s.needsInput &&
+      !activeStatus(s) &&
+      !s.queuePaused &&
+      !unread(s) &&
+      ![
+        'waiting',
+        'starting',
+        'running',
+        'stopping',
+        'ready',
+        'changes',
+      ].includes(s.handoffStatus)
+    )
       continue
     const name = taskLabel(s)
     groups

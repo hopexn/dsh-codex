@@ -177,6 +177,15 @@ function nativeTools(ctx, createPortal) {
       bar.openTabFromTarget(kind, target)
       return true
     }
+    if (kind === 'subagentchat') {
+      if (directory(source.sessionId) !== project) throw Error()
+      bar.openResource(
+        'dsh-resource://subagentchat/session/' +
+          encodeURIComponent(source.sessionId),
+        { kind, destination: 'sidebar' },
+      )
+      return true
+    }
     if (kind === 'text') {
       if (
         source.path
@@ -265,6 +274,9 @@ function nativeTools(ctx, createPortal) {
     workspace,
     tabs,
     shortcuts: ctx.get?.('shortcuts'),
+    openSession: (id, project) => {
+      if (directory(id) === project) uiWorkspace.openSession(id)
+    },
     standalone: () => surface() === panel && container.isConnected,
     open,
     exit,
@@ -474,5 +486,16 @@ function useProjectTools(
         })
       },
     }
-  return { openSource, toolButtons, browser, timeline }
+  function openHandoff(id) {
+    if (
+      hasWorkspace &&
+      tools.canOpenResource &&
+      tools.tabs.get('subagentchat') &&
+      tools.preferSidebar() &&
+      matchMedia('(width > 768px)').matches
+    )
+      return open('subagentchat', { sessionId: id })
+    tools.openSession(id, project)
+  }
+  return { openSource, toolButtons, browser, timeline, openHandoff }
 }

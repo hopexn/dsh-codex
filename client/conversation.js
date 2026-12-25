@@ -433,6 +433,8 @@ function Transcript({
   hit,
   onResize,
   implement,
+  handoff,
+  execution,
   messages,
   session,
   review,
@@ -445,6 +447,17 @@ function Transcript({
   const lastUser = messages.findLast((msg) => msg.kind === '你')
   const lastReply = messages.findLast((msg) => msg.kind === 'Codex')
   const proposal = implement && finalPlan(session, messages)
+  // Once a task is closed, keep its receipt with that turn as chat continues.
+  const receipt =
+    execution &&
+    ['passed', 'stopped', 'failed'].includes(session.handoff?.status)
+      ? messages.findLast(
+          (m) =>
+            m.kind === 'Codex' &&
+            m.turnId ===
+              (session.handoff.reviewTurnId || session.handoff.turnId),
+        )
+      : null
   const turns = new Map()
   let currentTurn
   for (const msg of messages) {
@@ -507,6 +520,13 @@ function Transcript({
         icon('branch', 15),
       )
     if (kind === '你') {
+      if (message.verification && !matched)
+        return h(
+          'details',
+          { key: key || i, className: 'cx-verification' },
+          h('summary', null, tr('Codex 只读验收 · 查看指令和 DSH 报告')),
+          h('div', null, text),
+        )
       const editable =
         onEdit &&
         message === lastUser &&
@@ -563,6 +583,9 @@ function Transcript({
         }),
         implement &&
           message === proposal &&
+          (!execution ||
+            session.handoff?.turnId !== message.turnId ||
+            ['stopped', 'failed'].includes(session.handoff?.status)) &&
           h(
             'button',
             {
@@ -573,6 +596,8 @@ function Transcript({
             icon('check', 15),
             tr('按计划执行'),
           ),
+        message === proposal && handoff,
+        message === receipt && execution,
       )
       return messages.length > 60 &&
         !finding &&
@@ -680,7 +705,13 @@ function Transcript({
           icon('right', 14),
         ),
       ),
+    !receipt && execution,
     !hit &&
+      !(
+        execution &&
+        (!receipt || receipt === lastReply) &&
+        session.status === 'done'
+      ) &&
       h(
         'div',
         {

@@ -281,6 +281,7 @@ function Preferences({
   cli,
   legacy,
   supportsFullAccess,
+  handoffModel,
   login,
   changeProvider,
   stored,
@@ -413,6 +414,33 @@ function Preferences({
               tr('使用当前项目的可用模型。'),
             ),
           ),
+          !legacy &&
+            handoffModel &&
+            prefGroup(
+              tr('计划接力'),
+              line(
+                tr('自动接力'),
+                toggle(tr('自动接力'), prefs.autoHandoff, (autoHandoff) =>
+                  save({ autoHandoff }),
+                ),
+                tr(
+                  'DSH（{model}）将按 Codex 当前权限执行新计划和返工，包括完全访问。Codex 只读验收。关闭面板后仍会运行，可能产生多轮模型费用。',
+                  { model: handoffModel },
+                ),
+              ),
+              line(
+                tr('最大返工次数'),
+                pick(
+                  tr('最大返工次数'),
+                  String(prefs.reworkLimit),
+                  Array.from({ length: 11 }, (_, i) => [String(i), String(i)]),
+                  (v) => save({ reworkLimit: Number(v) }),
+                ),
+                tr(
+                  '不含首次执行。设为 0 时只验收，不自动返工。设置从下次发送计划起生效。',
+                ),
+              ),
+            ),
           !legacy &&
             prefGroup(
               tr('任务行为'),

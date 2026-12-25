@@ -6,6 +6,18 @@ import { historyIndex } from '../lib/history.js'
 import { turnRecorder, put } from '../lib/transcript.js'
 
 const fresh = () => ({ messages: [], commandCount: 0, project: '/work' })
+test('resumed usage from a previous turn cannot claim the review answer', () => {
+  const s = fresh()
+  const record = turnRecorder(s)
+  record('thread/tokenUsage/updated', { turnId: 'plan' })
+  record('turn/started', { turn: { id: 'review' } })
+  record('item/completed', {
+    turnId: 'review',
+    item: { id: 'answer', type: 'agentMessage', text: '[CHANGES]' },
+  })
+  assert.equal(s.messages.at(-1).turnId, 'review')
+})
+
 test('reloading a session invalidates stale diff actions while live updates reuse the key', () => {
   const s = fresh()
   const record = turnRecorder(s)

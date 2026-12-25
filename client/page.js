@@ -124,21 +124,30 @@ function Page({ tools, linked, renderFactorySlot, workspaces, dock }) {
   const write = view.id
     ? (session?.write ?? false)
     : (draft.write ?? defaultWrite)
+  const autoPlan =
+    prefs.autoHandoff &&
+    data.handoffModel &&
+    (write === true || write === 'full') &&
+    !session?.cloud &&
+    !session?.delegation &&
+    !draft.editTurn &&
+    !['starting', 'running', 'stopping'].includes(session?.handoff?.status)
   const loading = data === empty && !error
   const unavailable = !data.projects.includes(current)
-  const { toolButtons, openSource, browser, timeline } = useProjectTools(
-    tools,
-    linked,
-    unavailable ? '' : current,
-    key,
-    data.id === view.id ? session : null,
-    () => {
-      setMenu(null)
-      setActionError('')
-      review('')
-    },
-    setActionError,
-  )
+  const { toolButtons, openSource, browser, timeline, openHandoff } =
+    useProjectTools(
+      tools,
+      linked,
+      unavailable ? '' : current,
+      key,
+      data.id === view.id ? session : null,
+      () => {
+        setMenu(null)
+        setActionError('')
+        review('')
+      },
+      setActionError,
+    )
   const cannotResume = session && !busy && !session.resumable
   const attachments = useAttachments(
     key,
@@ -1036,6 +1045,7 @@ function Page({ tools, linked, renderFactorySlot, workspaces, dock }) {
           refresh,
           cli: data.cli,
           legacy: data.legacy,
+          handoffModel: data.handoffModel,
           login: () => show('login'),
           stored,
           project: current,
@@ -1568,6 +1578,11 @@ function Page({ tools, linked, renderFactorySlot, workspaces, dock }) {
             ? { model, effort }
             : {}),
         })
+        if (autoPlan && command === 'plan' && ['run', 'queue'].includes(action))
+          payload.autoHandoff = {
+            model: data.handoffModel,
+            limit: prefs.reworkLimit,
+          }
         if (action === 'edit') payload.turnId = draft.editTurn
         if (value?.goal)
           Object.assign(payload, {
@@ -1606,7 +1621,8 @@ function Page({ tools, linked, renderFactorySlot, workspaces, dock }) {
         })
       else if (action === 'fork') payload.turnId = value?.turnId
       else if (action === 'rename') payload.name = value
-      else if (action === 'respond') Object.assign(payload, value)
+      else if (action === 'respond' || action.startsWith('handoff'))
+        Object.assign(payload, value)
       else if (managingQueue)
         Object.assign(payload, { ...value, write, expectedWrite: write })
       else if (action === 'goal' || action === 'memories')
@@ -1664,6 +1680,11 @@ function Page({ tools, linked, renderFactorySlot, workspaces, dock }) {
       if (token !== ticket.current) return
       setLive(null)
       setData(result)
+      if (action.startsWith('handoff')) {
+        setFeedback('')
+        setAtEnd(true)
+        return true
+      }
       if (managingQueue) {
         setFeedback(action === 'queueSteer' ? tr('已追加到当前任务。') : '')
         return true
@@ -1740,7 +1761,7 @@ function Page({ tools, linked, renderFactorySlot, workspaces, dock }) {
       if (action === 'side')
         setFeedback(tr('已开启独立只读侧聊，不影响主会话。'))
     } catch (e) {
-      setActionError(e.message)
+      setActionError(tr(e.message))
     } finally {
       locked.current = false
       setPending(false)
@@ -2404,7 +2425,16 @@ function Page({ tools, linked, renderFactorySlot, workspaces, dock }) {
               h(
                 'span',
                 { className: 'cx-mode-hint' },
-                tr('生成最终计划后自动退出'),
+                autoPlan
+                  ? tr(
+                      write === 'full'
+                        ? '自动接力 · {model} 完全访问 · 最多返工 {n} 次'
+                        : '自动接力 · {model} · 最多返工 {n} 次',
+                      { model: data.handoffModel, n: prefs.reworkLimit },
+                    )
+                  : prefs.autoHandoff && data.handoffModel && !write
+                    ? tr('自动接力需选择「允许修改项目」或「完全访问」')
+                    : tr('生成最终计划后自动退出'),
               ),
             ),
           !question &&
@@ -2752,6 +2782,30 @@ function Page({ tools, linked, renderFactorySlot, workspaces, dock }) {
                               : tr('加载更早消息'),
                           ),
                         h(Transcript, {
+                          execution:
+                            !located &&
+                            !finding &&
+                            (session.handoff || session.auto?.phase === 'paused') &&
+                            h(Handoff, {
+                              session,
+                              model: data.handoffModel,
+                              submit,
+                              busy,
+                              pending,
+                              open: openHandoff,
+                            }),
+                          handoff:
+                            !located &&
+                            !finding &&
+                            data.handoffModel &&
+                            h(Handoff, {
+                              start: true,
+                              session,
+                              model: data.handoffModel,
+                              submit,
+                              busy,
+                              pending,
+                            }),
                           finding,
                           questions: questions.filter(
                             (q) => q.id !== question?.id,

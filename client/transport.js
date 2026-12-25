@@ -106,6 +106,12 @@ function useSessionTransport({
           if (latest) move(latest)
         }
         if (result.busy) delay = streaming.current ? 5000 : 900
+        if (
+          ['starting', 'running', 'stopping', 'reviewing'].includes(
+            result.list.find((s) => s.id === view.id)?.handoff?.status,
+          )
+        )
+          delay = 900
       } catch (e) {
         if (!closed && token === ticket.current) setError(e.message)
       }

@@ -1,4 +1,4 @@
-// Preferences store presentation and new-chat defaults only.
+// Browser settings are snapshotted when a plan is sent. They never grant write access.
 const prefKey = 'dsh.codex.preferences.v1'
 const languages = {
   zh: '中文',
@@ -16,6 +16,8 @@ const defaults = {
   sendOnEnter: true,
   steer: false,
   detached: false,
+  autoHandoff: false,
+  reworkLimit: 2,
   showRecent: true,
   showUsage: true,
   warnQuota: true,
@@ -38,6 +40,13 @@ function loadPreferences() {
       sendOnEnter: saved.sendOnEnter !== false,
       steer: saved.steer === true,
       detached: saved.detached === true,
+      autoHandoff: saved.autoHandoff === true,
+      reworkLimit:
+        Number.isInteger(saved.reworkLimit) &&
+        saved.reworkLimit >= 0 &&
+        saved.reworkLimit <= 10
+          ? saved.reworkLimit
+          : defaults.reworkLimit,
       showRecent: saved.showRecent !== false,
       showUsage: saved.showUsage !== false,
       taskNotices: saved.taskNotices !== false,
