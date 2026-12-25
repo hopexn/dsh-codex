@@ -68,6 +68,32 @@ test('DSH registration and workspace scope', () => {
   assert.equal(routes.size, 0)
 })
 
+test('workspace registry environments supply project paths', async (t) => {
+  const project = realpathSync(mkdtempSync(tmpdir() + '/codex-plugin-'))
+  const service = createService(
+    { transport: 'exec', executable: process.execPath },
+    {
+      list: () => [
+        { id: 'legacy', path: project },
+        { id: 'modern', defaultEnvironmentId: 'env-1' },
+        { id: 'broken', defaultEnvironmentId: 'missing' },
+      ],
+      environments: {
+        mainDirectory: (id) => {
+          if (id !== 'env-1') throw Error('环境不可用')
+          return project
+        },
+      },
+    },
+  )
+  t.after(() => {
+    service.dispose()
+    rmSync(project, { recursive: true, force: true })
+  })
+  const state = await requestFor(service)()
+  assert.deepEqual(state.projects, [project])
+})
+
 test('slash command routes only serve registered workspaces and known operations', async (t) => {
   const service = createService({
     projects: [process.cwd()],
