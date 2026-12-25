@@ -123,6 +123,7 @@ function useBackgroundTasks(active) {
 function taskLabel(s) {
   if (s.approvalsWaiting) return tr('待审批')
   if (s.questions || s.needsInput) return tr('待回答')
+  if (s.handoffStatus === 'blocked') return tr('DSH 任务受阻')
   if (s.handoffStatus === 'waiting') return tr('DSH 等待处理')
   if (['running', 'starting', 'stopping'].includes(s.handoffStatus))
     return tr('DSH 执行中')
@@ -182,6 +183,7 @@ function taskGroups(list, unread) {
       tr('执行中'),
       tr('DSH 执行中'),
       tr('DSH 等待处理'),
+      tr('DSH 任务受阻'),
       tr('待验收'),
       tr('待返工'),
       tr('队列已暂停'),
@@ -197,6 +199,7 @@ function taskGroups(list, unread) {
       !s.queuePaused &&
       !unread(s) &&
       ![
+        'blocked',
         'waiting',
         'starting',
         'running',

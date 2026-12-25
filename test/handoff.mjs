@@ -1,6 +1,9 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { realpathSync } from 'node:fs'
+import { mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { historyIndex } from '../lib/history.js'
 import { handoffService, planFor, savedHandoff } from '../lib/handoff.js'
 
 function fixture(t) {
@@ -198,4 +201,151 @@ test('a change of workspace or an uncertain admission cannot replay a DSH write'
   assert.equal(s.handoff.status, 'detached')
   await assert.rejects(start)
   assert.equal(calls.length, 1)
+})
+
+test('steering targets the live DSH session and cannot answer an approval', async (t) => {
+  const { s, relay, start, agent, event, calls } = fixture(t)
+  await start()
+  agent.status = 'running'
+  await relay.steer(s, '  补充测试  ')
+  assert.equal(calls[1].sessionId, agent.id)
+  assert.equal(calls[1].mode, 'steer')
+  assert.equal(calls[1].content[0].text, '补充测试')
+  event(agent.session, { type: 'approval/asked', data: { id: 'approval' } })
+  await assert.rejects(relay.steer(s, 'continue'))
+  assert.equal(s.handoff.blockedBy, 'approval')
+  event(agent.session, { type: 'approval/decided', data: { id: 'approval' } })
+  assert.equal(s.handoff.waiting, undefined)
+  s.write = false
+  await assert.rejects(relay.steer(s, 'continue'))
+  assert.equal(calls.length, 2)
+})
+
+test('native catalog links descendants, isolates their reports and totals their usage once', async (t) => {
+  const { s, relay, start, agent, event, services } = fixture(t)
+  await start()
+  const child = {
+    id: 'child',
+    session: { header: { id: 'child' } },
+    status: 'running',
+  }
+  services.agents.get = (id) => (id === child.id ? child : agent)
+  services.sessionProjections = {
+    getProjections(session) {
+      return {
+        values: {
+          tokenUsage: {
+            uncachedInputTokens: session === child.session ? 2 : 10,
+            cacheReadTokens: 3,
+            cacheWriteTokens: 1,
+            outputTokens: 4,
+          },
+        },
+      }
+    },
+  }
+  event(agent.session, {
+    type: 'subagent/catalog',
+    data: { childId: 'child', name: 'worker' },
+  })
+  assert.equal(relay.owner('child'), s)
+  event(child.session, {
+    type: 'tool/call',
+    data: { name: 'ask_user_question', callId: 'q' },
+  })
+  assert.equal(s.handoff.catalog[0].waiting, 'q')
+  event(child.session, {
+    type: 'tool/result',
+    data: { message: { toolCallId: 'q' } },
+  })
+  assert.equal(s.handoff.catalog[0].waiting, undefined)
+  function answer(session, text) {
+    event(session, {
+      type: 'assistant/message',
+      data: { message: { content: [{ type: 'text', text }] } },
+    })
+  }
+  answer(agent.session, 'root')
+  answer(child.session, 'child')
+  answer(child.session, 'child')
+  assert.equal(s.handoff.report, 'root')
+  assert.deepEqual(s.handoff.usage, { input: 20, output: 8, total: 28 })
+  assert.deepEqual(savedHandoff(s.handoff).usage, s.handoff.usage)
+  assert.equal(savedHandoff(s.handoff).catalog, undefined)
+})
+
+test('a blocked DSH report requires a user decision even with a change verdict', async (t) => {
+  const { s, relay, start, event, agent } = fixture(t)
+  await start()
+  event(agent.session, {
+    type: 'assistant/message',
+    data: {
+      message: {
+        content: [{ type: 'text', text: 'scope conflict\n[BLOCKED]' }],
+      },
+    },
+  })
+  event(agent.session, {
+    type: 'turn/end',
+    data: { reason: { kind: 'completed' } },
+  })
+  await new Promise((resolve) => setTimeout(resolve, 350))
+  relay.verify(s, (prompt) => {
+    assert.match(prompt, /scope conflict/)
+    s.messages.push({
+      kind: 'Codex',
+      text: 'needs user input\n[CHANGES]',
+      turnId: 'review',
+    })
+    return { reviewTurnId: 'review', done: Promise.resolve() }
+  })
+  await Promise.resolve()
+  assert.equal(s.handoff.status, 'blocked')
+  await assert.rejects(relay.start(s, { action: 'handoffRetry' }, () => true))
+})
+
+test('direct tasks need an internal dispatch, retain only the native link after restart', async (t) => {
+  const { s, relay, calls, event, agent } = fixture(t)
+  delete s.thread
+  Object.assign(s, {
+    id: 'direct-session',
+    title: 'DSH · sample',
+    directOnly: true,
+    messages: [],
+  })
+  const direct = { turnId: 'direct-turn', text: 'private-task', review: false }
+  const body = { model: 'flash', ...direct }
+  await assert.rejects(relay.start(s, body, () => true))
+  s.write = false
+  await assert.rejects(relay.start(s, body, () => true, direct))
+  s.write = true
+  await relay.start(s, body, () => true, direct)
+  assert.equal(calls.length, 1)
+  assert.match(calls[0].content[0].text, /private-task/)
+  assert.doesNotMatch(calls[0].content[0].text, /验收由外部/)
+  event(agent.session, {
+    type: 'assistant/message',
+    data: { message: { content: [{ type: 'text', text: 'private-result' }] } },
+  })
+  event(agent.session, {
+    type: 'turn/end',
+    data: { reason: { kind: 'completed' } },
+  })
+  await new Promise((resolve) => setTimeout(resolve, 350))
+  assert.equal(s.handoff.status, 'delivered')
+  assert.equal(s.messages.at(-1).text, 'private-result')
+  assert.throws(() => relay.verify(s, () => assert.fail()))
+  const dir = mkdtempSync(join(tmpdir(), 'dsh-direct-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const path = join(dir, 'index.json')
+  historyIndex(path, new Map([[s.id, s]])).save()
+  assert.doesNotMatch(readFileSync(path, 'utf8'), /private-/)
+  const restored = new Map()
+  historyIndex(path, restored)
+  const row = restored.get(s.id)
+  assert.equal(row.thread, undefined)
+  assert.equal(row.directOnly, true)
+  assert.equal(row.handoff.sessionId, agent.id)
+  assert.equal(row.handoff.status, 'delivered')
+  assert.equal(row.auto, undefined)
 })

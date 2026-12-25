@@ -107,6 +107,18 @@ function useSessionTransport({
         }
         if (result.busy) delay = streaming.current ? 5000 : 900
         if (
+          result.list.some(
+            (row) =>
+              row.parentId === view.id &&
+              row.relation === 'parallel' &&
+              [
+                'starting',
+                'running',
+                'stopping',
+                'reviewing',
+                'waiting',
+              ].includes(row.handoffStatus),
+          ) ||
           ['starting', 'running', 'stopping', 'reviewing'].includes(
             result.list.find((s) => s.id === view.id)?.handoff?.status,
           )

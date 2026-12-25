@@ -51,6 +51,9 @@ function portableDrafts(value) {
       previous: text(d.previous),
       editTurn: text(d.editTurn) || undefined,
       plan: d.plan === true,
+      ...(d.direct &&
+        !d.plan &&
+        !d.editTurn && { direct: true, directReview: d.directReview === true }),
       comments,
       write: false,
     }
@@ -88,6 +91,7 @@ function useDraftPersistence(drafts) {
             v.editTurn ||
             v.comments?.length ||
             v.tree ||
+            v.direct ||
             v.plan ||
             v.model != null ||
             v.effort != null,

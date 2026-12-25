@@ -148,7 +148,8 @@ function Page({ tools, linked, renderFactorySlot, workspaces, dock }) {
       },
       setActionError,
     )
-  const cannotResume = session && !busy && !session.resumable
+  const cannotResume =
+    session && !busy && !session.resumable && !session.directOnly
   const attachments = useAttachments(
     key,
     pending || !!data.legacy || unavailable || !!cannotResume,
@@ -534,9 +535,29 @@ function Page({ tools, linked, renderFactorySlot, workspaces, dock }) {
     if (opened && currentChoice) chooseCommand(currentChoice)
     else send()
   }
+  function sendDirect(text, review) {
+    if (!data.handoffModel || data.legacy || session?.cloud)
+      return setActionError(tr('DSH 模型不可用，请刷新后重试'))
+    if (!write)
+      return setActionError(tr('请先选择「允许修改项目」或「完全访问」'))
+    if (
+      busy ||
+      draft.editTurn ||
+      draft.tree ||
+      draft.plugins?.length ||
+      attachments.images.length
+    )
+      return setActionError(
+        tr(
+          '请在空闲的本地会话中直接发送文本，移除图片、插件和新建工作树选项。',
+        ),
+      )
+    return submit('direct', { review: !!review }, undefined, text)
+  }
   function send(mode = sendMode) {
     if (draft.editTurn) return submit('edit')
     if (parsed) execute(parsed[1].toLowerCase(), parsed[2]?.trim() || '')
+    else if (draft.direct) return sendDirect(prompt, draft.directReview)
     else if (menu?.key === 'commands')
       setActionError(tr('未找到指令，输入 /help 查看可用指令。'))
     else
@@ -661,6 +682,7 @@ function Page({ tools, linked, renderFactorySlot, workspaces, dock }) {
       if (
         data.legacy &&
         [
+          'dsh',
           'plan',
           'compact',
           'review',
@@ -698,6 +720,7 @@ function Page({ tools, linked, renderFactorySlot, workspaces, dock }) {
           'goal',
           'memories',
           'worktree',
+          'dsh',
           'plan',
           'init',
           'instructions',
@@ -828,8 +851,19 @@ function Page({ tools, linked, renderFactorySlot, workspaces, dock }) {
       }
       if (name === 'goal')
         return submit('run', objective, undefined, objective.goal)
-      if (name === 'compact')
-        return submit('run', null, 'compact', '/compact')
+      if (name === 'compact') return submit('run', null, 'compact', '/compact')
+      if (name === 'dsh') {
+        if (!data.handoffModel) throw Error(tr('DSH 模型不可用，请刷新后重试'))
+        const flag = /^--review(?:\s|$)/
+        if (arg.startsWith('--') && !flag.test(arg))
+          throw Error(tr('用法：/dsh [--review] 任务'))
+        const review = flag.test(arg) || !!draft.directReview
+        const text = arg.replace(flag, '').trim()
+        if (text) return sendDirect(text, review)
+        patch({ prompt: '', direct: true, directReview: review, plan: false })
+        editor.current?.focus()
+        return
+      }
       if (name === 'plan' && arg)
         return submit(followUp ? 'queue' : 'run', null, 'plan', arg)
       if (name === 'fork' || (name === 'rename' && arg))
@@ -1279,6 +1313,10 @@ function Page({ tools, linked, renderFactorySlot, workspaces, dock }) {
       ...rest,
       [key]: {
         ...currentDraft,
+        ...((values.plan || values.editTurn) && {
+          direct: false,
+          directReview: false,
+        }),
         ...('plan' in values && { awaitingPlan: false }),
         ...values,
       },
@@ -1524,7 +1562,7 @@ function Page({ tools, linked, renderFactorySlot, workspaces, dock }) {
     epoch: data.epoch,
   })
   async function submit(action, value, command, content = prompt) {
-    const sending = ['run', 'edit', 'queue', 'steer'].includes(action)
+    const sending = ['direct', 'run', 'edit', 'queue', 'steer'].includes(action)
     const managingQueue =
       action === 'dequeue' ||
       (action.startsWith('queue') && action !== 'queue')
@@ -1559,7 +1597,20 @@ function Page({ tools, linked, renderFactorySlot, workspaces, dock }) {
         project: current,
         runId: session?.runId,
       }
-      if (sending) {
+      if (action === 'direct') {
+        Object.assign(payload, {
+          prompt: content,
+          model: data.handoffModel,
+          reviewModel: model,
+          effort,
+          write,
+          expectedWrite: session?.write,
+          handoffId: session?.handoff?.id,
+          review: value.review,
+          limit: prefs.reworkLimit,
+          spending: prefs.spending,
+        })
+      } else if (sending) {
         Object.assign(payload, {
           prompt:
             content.startsWith('//') && !command && action !== 'edit'
@@ -1578,10 +1629,16 @@ function Page({ tools, linked, renderFactorySlot, workspaces, dock }) {
             ? { model, effort }
             : {}),
         })
-        if (autoPlan && command === 'plan' && ['run', 'queue'].includes(action))
+        if (
+          autoPlan &&
+          !draft.assignFirst &&
+          command === 'plan' &&
+          ['run', 'queue'].includes(action)
+        )
           payload.autoHandoff = {
             model: data.handoffModel,
             limit: prefs.reworkLimit,
+            spending: prefs.spending,
           }
         if (action === 'edit') payload.turnId = draft.editTurn
         if (value?.goal)
@@ -1681,7 +1738,7 @@ function Page({ tools, linked, renderFactorySlot, workspaces, dock }) {
       setLive(null)
       setData(result)
       if (action.startsWith('handoff')) {
-        setFeedback('')
+        setFeedback(action === 'handoffSteer' ? tr('已追加到当前任务。') : '')
         setAtEnd(true)
         return true
       }
@@ -1730,7 +1787,13 @@ function Page({ tools, linked, renderFactorySlot, workspaces, dock }) {
             },
           }))
         patch({
-          plan: !!view.id && (draft.plan || command === 'plan'),
+          direct: false,
+          directReview: false,
+          plan:
+            action !== 'direct' &&
+            !!view.id &&
+            (draft.plan || command === 'plan'),
+          assignFirst: false,
           awaitingPlan: !!view.id && command === 'plan',
           prompt: '',
           write: undefined,
@@ -2360,8 +2423,8 @@ function Page({ tools, linked, renderFactorySlot, workspaces, dock }) {
     !question &&
       (timeline && dock?.SessionProvider
         ? h(TimelineDock, {
-            key: session.timeline.sessionId,
-            session,
+            key: timeline.ref.sessionId,
+            session: { ...session, timeline: timeline.ref },
             timeline,
             dock,
           })
@@ -2394,6 +2457,35 @@ function Page({ tools, linked, renderFactorySlot, workspaces, dock }) {
         },
       },
       !question && !data.legacy && attachments.element,
+      draft.direct &&
+        h(
+          'div',
+          { className: 'cx-flex cx-composer-top' },
+          h(
+            'div',
+            { className: 'cx-flex cx-mode' },
+            compactButton(
+              {
+                className: 'cx-plan',
+                'aria-label': tr('退出 DSH 执行'),
+                onClick: () => {
+                  patch({ direct: false, directReview: false })
+                  editor.current?.focus()
+                },
+              },
+              h(Fragment, null, tr('DSH 执行'), icon('close', 14)),
+            ),
+            h('span', { className: 'cx-mode-hint cx-crop' }, data.handoffModel),
+            h(
+              'span',
+              { className: 'cx-flex' },
+              tr('Codex 验收'),
+              toggle(tr('Codex 验收'), !!draft.directReview, (directReview) =>
+                patch({ directReview }),
+              ),
+            ),
+          ),
+        ),
       (draft.plan || (!question && followUp)) &&
         h(
           'div',
@@ -2425,17 +2517,27 @@ function Page({ tools, linked, renderFactorySlot, workspaces, dock }) {
               h(
                 'span',
                 { className: 'cx-mode-hint' },
-                autoPlan
-                  ? tr(
-                      write === 'full'
-                        ? '自动接力 · {model} 完全访问 · 最多返工 {n} 次'
-                        : '自动接力 · {model} · 最多返工 {n} 次',
-                      { model: data.handoffModel, n: prefs.reworkLimit },
-                    )
-                  : prefs.autoHandoff && data.handoffModel && !write
-                    ? tr('自动接力需选择「允许修改项目」或「完全访问」')
-                    : tr('生成最终计划后自动退出'),
+                autoPlan && draft.assignFirst
+                  ? tr('计划完成后等待分配')
+                  : autoPlan
+                    ? tr(
+                        write === 'full'
+                          ? '自动接力 · {model} 完全访问 · 最多返工 {n} 次'
+                          : '自动接力 · {model} · 最多返工 {n} 次',
+                        { model: data.handoffModel, n: prefs.reworkLimit },
+                      )
+                    : prefs.autoHandoff && data.handoffModel && !write
+                      ? tr('自动接力需选择「允许修改项目」或「完全访问」')
+                      : tr('生成最终计划后自动退出'),
               ),
+              autoPlan &&
+                compactButton(
+                  {
+                    'aria-pressed': !!draft.assignFirst,
+                    onClick: () => patch({ assignFirst: !draft.assignFirst }),
+                  },
+                  tr(draft.assignFirst ? '恢复自动接力' : '先分配任务'),
+                ),
             ),
           !question &&
             followUp &&
@@ -2742,7 +2844,7 @@ function Page({ tools, linked, renderFactorySlot, workspaces, dock }) {
                 'div',
                 { className: 'cx-welcome' },
                 h(CodexIcon, { className: 'cx-mark' }),
-                h('h1', null, tr('想让 Codex 做什么？')),
+                h('h1', null, tr(draft.direct ? '想让 DSH 做什么？' : '想让 Codex 做什么？')),
               )
             : h(
                 ConversationLog,
@@ -2792,6 +2894,7 @@ function Page({ tools, linked, renderFactorySlot, workspaces, dock }) {
                               submit,
                               busy,
                               pending,
+                              key: session.id + session.handoff?.sessionId,
                               open: openHandoff,
                             }),
                           handoff:
@@ -2799,7 +2902,11 @@ function Page({ tools, linked, renderFactorySlot, workspaces, dock }) {
                             !finding &&
                             data.handoffModel &&
                             h(Handoff, {
+                              key: session.id + session.handoffPlan,
                               start: true,
+                              prefs,
+                              move,
+                              tasks: data.list,
                               session,
                               model: data.handoffModel,
                               submit,
@@ -3061,6 +3168,13 @@ function Page({ tools, linked, renderFactorySlot, workspaces, dock }) {
                 },
                 approvals,
                 show,
+                direct:
+                  data.handoffModel &&
+                  !session?.cloud &&
+                  !draft.editTurn &&
+                  !busy
+                    ? !!draft.direct
+                    : undefined,
                 plan: draft.plan,
                 canInsert: !cannotResume && !unavailable,
                 data,

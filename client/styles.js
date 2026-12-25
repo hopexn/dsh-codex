@@ -80,6 +80,9 @@ html:not([data-platform]) [data-sidebar-drawer] [data-global-panel] .dscx .cx-ba
 .dscx .cx-handoff {border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin:10px 0 16px;display:grid;gap:10px;min-width:0}
 .dscx .cx-handoff .cx-flex {flex-wrap:wrap}
 .dscx .cx-handoff .cx-crop,.dscx .cx-handoff small,.dscx .cx-handoff-start small {color:var(--muted);font-size:.9em}
+.dscx .cx-parallel {width:100%;box-sizing:border-box;overflow-wrap:anywhere}
+.dscx .cx-parallel button {max-width:100%;white-space:normal;overflow-wrap:anywhere}
+.dscx .cx-handoff .cx-host-input {min-width:min(140px,100%)}
 .dscx .cx-handoff summary {cursor:pointer;color:var(--sub)}
 .dscx .cx-handoff details div {white-space:pre-wrap;overflow-wrap:anywhere;max-height:210px;overflow:auto;margin-top:8px}
 .dscx button.cx-review {padding:8px 12px;color:var(--accent);background:var(--blue-bg);margin-bottom:8px}

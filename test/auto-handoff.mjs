@@ -112,3 +112,15 @@ test('capacity wait is single-shot, cancellable, and bound to the original recei
     assert.equal(calls.length, interruption === 'none' ? 2 : 1)
   }
 })
+
+test('budget cancellation allows one assessment and never launches another write', async () => {
+  const { s, plan, send, calls } = fixture()
+  await plan()
+  s.handoff.exhausted = true
+  await send('stopping')
+  await send('ready')
+  await send('blocked')
+  assert.equal(s.auto.phase, 'paused')
+  assert.equal(s.auto.reason, 'blocked')
+  assert.deepEqual(calls, ['handoffStart', 'verify'])
+})

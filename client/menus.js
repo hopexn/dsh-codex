@@ -4,6 +4,7 @@ function AddMenu({
   attach,
   localProject,
   project,
+  direct,
   plan,
   settings,
   legacy,
@@ -76,6 +77,16 @@ function AddMenu({
         persistent ? tr('恢复默认强度') : tr('使用持续思考'),
         () => change({ effort: persistent ? '' : 'persistent' }),
         persistent,
+      ),
+    !legacy &&
+      canInsert &&
+      direct !== undefined &&
+      row(
+        'agents',
+        tr('交给 DSH'),
+        '/dsh',
+        () => change({ direct: !direct, directReview: false, plan: false }),
+        direct,
       ),
     !legacy &&
       row(
@@ -764,6 +775,7 @@ function Options({
   menu,
   show,
   plan,
+  direct,
   canInsert,
   data,
   project,
@@ -817,6 +829,7 @@ function Options({
       localProject: !session?.cloud && data.projects.includes(project),
       project,
       plan,
+      direct,
       settings,
       legacy: data.legacy,
       show,

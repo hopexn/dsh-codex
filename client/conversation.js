@@ -450,12 +450,15 @@ function Transcript({
   // Once a task is closed, keep its receipt with that turn as chat continues.
   const receipt =
     execution &&
-    ['passed', 'stopped', 'failed'].includes(session.handoff?.status)
+    ['delivered', 'passed', 'stopped', 'failed', 'blocked'].includes(
+      session.handoff?.status,
+    )
       ? messages.findLast(
           (m) =>
-            m.kind === 'Codex' &&
-            m.turnId ===
-              (session.handoff.reviewTurnId || session.handoff.turnId),
+            (m.kind === 'DSH' && m.handoffId === session.handoff.turnId) ||
+            (m.kind === 'Codex' &&
+              m.turnId ===
+                (session.handoff.reviewTurnId || session.handoff.turnId)),
         )
       : null
   const turns = new Map()
@@ -518,6 +521,14 @@ function Transcript({
           onClick: () => onFork(forkId),
         },
         icon('branch', 15),
+      )
+    if (kind === 'DSH')
+      return h(
+        'div',
+        { key: key || i },
+        h('strong', null, 'DSH'),
+        h(Reply, { text, preview, matched }),
+        message === receipt && execution,
       )
     if (kind === '你') {
       if (message.verification && !matched)

@@ -1,6 +1,8 @@
 const assert = require('node:assert/strict')
 const { withDsh } = require('./helpers/dsh-agent.cjs')
 const mode = process.env.TEST_HANDOFF || 'manual'
+const direct = mode.startsWith('direct')
+const taskText = '将 sum.js 中的减法改为加法，验证 1 + 2 = 3。'
 const full = process.env.TEST_HANDOFF_ACCESS === 'full'
 let writer
 const hold = Promise.withResolvers()
@@ -36,25 +38,64 @@ async function respond(req, res) {
       (step === 3 && ['pause', 'background', 'occupied'].includes(mode))
     )
       await hold.promise
-    const tool = {
-      6: [
-        'todo_write',
-        { todos: [{ content: '检查边界条件', status: 'in_progress' }] },
-      ],
-      1: ['read', { file_path: 'sum.js' }],
-      2: [
-        'edit',
-        { file_path: 'sum.js', old_string: 'a - b', new_string: 'a + b' },
-      ],
-      4: [
-        'write',
-        {
-          file_path: 'check.mjs',
-          content:
-            "import {sum} from './sum.js'; if(sum(1,2)!==3)throw Error();console.log('SUM_OK')",
-        },
-      ],
-    }[step]
+    if (mode === 'parallel' && step === 1) await hold.promise
+    if (mode === 'parallel' && step === 2) hold.resolve()
+    if (mode === 'catalog' && step > 2 && raw.includes('child-probe'))
+      await hold.promise
+    const tool =
+      mode === 'catalog'
+        ? {
+            1: ['timeline_tree', { action: 'start', title: '检查子任务' }],
+            2: [
+              'timeline_tasks',
+              {
+                tasks: [
+                  { id: 'check', title: '检查求和函数', status: 'active' },
+                ],
+              },
+            ],
+            3: [
+              'subagent',
+              {
+                name: 'checker',
+                description: '检查求和函数',
+                prompt: 'child-probe',
+              },
+            ],
+          }[step]
+        : mode === 'parallel'
+          ? step && !raw.includes('tool_result')
+            ? [
+                'write',
+                {
+                  file_path: 'lane.txt',
+                  content: raw.includes('任务甲') ? 'A' : 'B',
+                },
+              ]
+            : null
+          : {
+              6: [
+                'todo_write',
+                { todos: [{ content: '检查边界条件', status: 'in_progress' }] },
+              ],
+              1: ['read', { file_path: 'sum.js' }],
+              2: [
+                'edit',
+                {
+                  file_path: 'sum.js',
+                  old_string: 'a - b',
+                  new_string: 'a + b',
+                },
+              ],
+              4: [
+                'write',
+                {
+                  file_path: 'check.mjs',
+                  content:
+                    "import {sum} from './sum.js'; if(sum(1,2)!==3)throw Error();console.log('SUM_OK')",
+                },
+              ],
+            }[step]
     if (step === 1)
       seen.plan = raw.includes('将 sum.js') && !raw.includes('请制定修复计划')
     if (step === 4)
@@ -101,14 +142,16 @@ async function respond(req, res) {
     res.end()
     return
   }
-  const n = ++seen.cx,
+  const n = ++seen.cx + (mode === 'direct' ? 5 : direct ? 1 : 0),
     id = 'resp_' + n
   const text =
     n === 1 || n === 5
       ? '<proposed_plan>\n# 修复求和\n\n将 sum.js 中的减法改为加法，验证 1 + 2 = 3。\n</proposed_plan>'
-      : n === 2 || mode === 'limit'
-        ? '需要补充测试。\n[CHANGES]'
-        : '已验证。\n[PASS]'
+      : mode === 'parallel'
+        ? 'verified\n[PASS]'
+        : n === 2 || mode === 'limit'
+          ? '需要补充测试。\n[CHANGES]'
+          : '已验证。\n[PASS]'
   const item = {
     id: 'msg_' + n,
     type: 'message',
@@ -117,8 +160,11 @@ async function respond(req, res) {
   }
   event('response.created', { response: { id } })
   if (n === 2)
-    seen.review = raw.includes('DSH_REPORT_3') && raw.includes('只读验收')
-  if (n === 3) {
+    seen.review =
+      (!direct || raw.includes(taskText)) &&
+      raw.includes('DSH_REPORT_3') &&
+      raw.includes('只读验收')
+  if (n === 3 && mode !== 'parallel') {
     seen.second = raw.includes('DSH_REPORT_5')
     const call = {
       type: 'function_call',
@@ -170,6 +216,9 @@ async function exercise(page, project, _url, cli) {
       const toggle = cx.getByRole('switch', { name: '自动接力', exact: true })
       const limit = cx.getByLabel('最大返工次数', { exact: true })
       assert.equal(await limit.inputValue(), '2')
+      if (mode === 'budget') await cx.getByLabel('DSH Token 预算').fill('1')
+      if (mode === 'auto')
+        await cx.getByLabel('每百万输入 Token 单价').fill('2.5')
       await toggle.press('Space')
       await limit.selectOption(mode === 'zero' ? '0' : '1')
       if (mode === 'auto' && process.env.TEST_SCREENSHOTS) {
@@ -180,6 +229,16 @@ async function exercise(page, project, _url, cli) {
       }
       await btn('返回 Codex').click()
     }
+    if (mode === 'direct') {
+      await editor.fill('/dsh ' + taskText)
+      await editor.press('Enter')
+      await cx
+        .getByText(/请先选择「允许修改项目」/)
+        .first()
+        .waitFor()
+      assert.equal(await editor.inputValue(), '/dsh ' + taskText)
+      assert.equal(seen.dsh + seen.cx, 0)
+    }
     await btn('权限').click()
     if (full) {
       await cx.getByText('完全访问', { exact: true }).first().click()
@@ -187,12 +246,118 @@ async function exercise(page, project, _url, cli) {
       await risk.getByText('我了解关闭沙箱的风险').click()
       await risk.getByRole('button', { name: '启用完全访问' }).click()
     } else await cx.getByText('允许修改项目', { exact: true }).click()
+    if (direct) {
+      const review = mode !== 'direct'
+      await editor.fill(taskText)
+      await btn('添加').click()
+      await cx
+        .getByRole('button', { name: /交给 DSH/ })
+        .first()
+        .click()
+      const check = cx.getByRole('switch', { name: 'Codex 验收' })
+      assert.equal(await check.getAttribute('aria-checked'), 'false')
+      await check.press('Space')
+      assert.equal(await check.getAttribute('aria-checked'), 'true')
+      if (mode === 'direct-menu') {
+        await page.emulateMedia({
+          colorScheme: 'dark',
+          reducedMotion: 'reduce',
+        })
+        await page.setViewportSize({ width: 390, height: 800 })
+        await check.scrollIntoViewIfNeeded()
+        assert.ok(
+          await cx
+            .locator('.cx-composer-top')
+            .first()
+            .evaluate((el) => el.scrollWidth <= el.clientWidth + 1),
+        )
+        if (process.env.TEST_SCREENSHOTS)
+          await page.screenshot({
+            path: process.env.TEST_SCREENSHOTS + '/direct-menu.png',
+          })
+      } else {
+        await btn('退出 DSH 执行').click()
+        assert.equal(await editor.inputValue(), taskText)
+        await editor.fill('/dsh ' + (review ? '--review ' : '') + taskText)
+      }
+      const draftText = await editor.inputValue()
+      await editor.dispatchEvent('keydown', {
+        key: 'Enter',
+        isComposing: true,
+        bubbles: true,
+      })
+      assert.equal(await editor.inputValue(), draftText)
+      assert.equal(seen.dsh, 0)
+      await editor.press('Enter')
+      await cx
+        .getByText(review ? /自动接力完成/ : /DSH 执行完成/)
+        .first()
+        .waitFor({ timeout: 25000 })
+      assert.equal(seen.cx, review ? 3 : 0)
+      assert.equal(seen.dsh, review ? 5 : 3)
+      assert.ok(seen.plan)
+      assert.match(
+        require('node:fs').readFileSync(project + '/sum.js', 'utf8'),
+        /a \+ b/,
+      )
+      assert.equal(await check.count(), 0)
+      if (review)
+        assert.ok(seen.review && seen.retry && seen.second && seen.checked)
+      else {
+        assert.equal(await currentThread(), undefined)
+        await cx
+          .getByText(/DSH_REPORT_3/)
+          .first()
+          .waitFor()
+        await editor.fill('/dsh --review')
+        await editor.press('Enter')
+        assert.equal(await check.getAttribute('aria-checked'), 'true')
+        await btn('退出 DSH 执行').click()
+        await editor.fill('请概括当前改动')
+        await editor.press('Enter')
+        await cx.getByText('已验证。', { exact: false }).first().waitFor()
+        assert.ok(await currentThread())
+        assert.equal(seen.dsh, 3)
+      }
+      assert.equal(seen.pageError, undefined)
+      return
+    }
     await editor.fill('请制定修复计划')
     await editor.press('Shift+Tab')
-    if (mode !== 'manual') await cx.getByText(/自动接力 · /).waitFor()
+    if (mode === 'parallel') await btn('先分配任务').click()
+    else if (mode !== 'manual') await cx.getByText(/自动接力 · /).waitFor()
     await editor.press('Enter')
-    if (mode !== 'manual') {
+    if (!['manual', 'parallel'].includes(mode)) {
       await editor.fill('保留草稿')
+      if (mode === 'catalog') {
+        await cx.locator('.timeline-dock').waitFor()
+        await cx.locator('summary').filter({ hasText: '子智能体 1' }).click()
+        await btn('checker').waitFor()
+        if (process.env.TEST_SCREENSHOTS)
+          await page.screenshot({
+            path: process.env.TEST_SCREENSHOTS + '/catalog.png',
+          })
+        await btn('checker').click()
+        await page
+          .locator('[data-rightbar-col]')
+          .getByText('检查求和函数', { exact: true })
+          .first()
+          .waitFor()
+        await btn('停止任务').last().click()
+        await page
+          .getByRole('button', { name: '确认', exact: true })
+          .last()
+          .click()
+        await cx.getByText('DSH 已停止', { exact: true }).waitFor()
+        return
+      }
+      if (mode === 'budget') {
+        await cx.getByText(/已达预算，停止执行/).waitFor()
+        await cx.getByText('DSH 任务受阻', { exact: true }).first().waitFor()
+        assert.equal(seen.cx, 2)
+        assert.equal(seen.dsh, 1)
+        return
+      }
       if (mode === 'occupied') {
         await btn('转为手动').waitFor()
         await cx.getByText('DSH 执行中', { exact: true }).waitFor()
@@ -241,6 +406,7 @@ async function exercise(page, project, _url, cli) {
         assert.equal(await currentThread(), original)
         assert.equal(await cx.getByText(/使用临时分支只读验收/).count(), 2)
       }
+      if (mode === 'auto') await cx.getByText(/估算费用/).waitFor()
       assert.ok(seen.plan && seen.review)
       if (mode !== 'zero') assert.ok(seen.retry && seen.second && seen.checked)
       if (!passed) await btn('退回 DSH 修复').waitFor()
@@ -255,6 +421,39 @@ async function exercise(page, project, _url, cli) {
     await editor.fill('保留草稿')
     const confirm = () =>
       page.getByRole('button', { name: '确认', exact: true }).last().click()
+    if (mode === 'parallel') {
+      await btn('并行工作树').press('Enter')
+      await cx.getByLabel('任务 1 的范围').fill('任务甲')
+      await cx.getByLabel('任务 2 的范围').fill('任务乙')
+      await btn('并行执行并自动验收').click()
+      await confirm()
+      await cx
+        .getByText('Codex 验收通过', { exact: true })
+        .nth(1)
+        .waitFor({ timeout: 25000 })
+      const branches = await page.evaluate(async () =>
+        (await (await fetch('api/codex')).json()).list.filter(
+          (s) => s.relation === 'parallel',
+        ),
+      )
+      assert.equal(branches.length, 2)
+      const fs = require('node:fs')
+      assert.equal(fs.existsSync(project + '/lane.txt'), false)
+      assert.deepEqual(
+        branches
+          .map((b) => fs.readFileSync(b.project + '/lane.txt', 'utf8').trim())
+          .sort(),
+        ['A', 'B'],
+      )
+      assert.equal(await editor.inputValue(), '保留草稿')
+      if (process.env.TEST_SCREENSHOTS)
+        await page.screenshot({
+          path: process.env.TEST_SCREENSHOTS + '/parallel.png',
+        })
+      await btn('任务甲').click()
+      await cx.getByText('自动返工 0/1', { exact: false }).first().waitFor()
+      return
+    }
     await btn('交给 DSH…').press('Enter')
     await page.getByRole('button', { name: '取消', exact: true }).last().click()
     assert.equal(seen.dsh, 0)
@@ -293,6 +492,13 @@ async function exercise(page, project, _url, cli) {
       .getByText(/检查边界条件/)
       .first()
       .waitFor()
+    const extra = cx.getByLabel('给 DSH 追加指令')
+    await extra.fill('补充边界测试')
+    await btn('追加指令').press('Enter')
+    await page.waitForFunction(
+      () =>
+        document.querySelector('[aria-label="给 DSH 追加指令"]')?.value === '',
+    )
     await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' })
     await page.setViewportSize({ width: 390, height: 800 })
     await editor.fill('保留中文草稿')
@@ -320,6 +526,7 @@ async function exercise(page, project, _url, cli) {
 withDsh({
   seen,
   native: true,
+  timeline: mode === 'catalog' && { autoOpenSidebar: false },
   permissionMode: full ? 'read-only' : 'danger-full-access',
   chat: true,
   respond,

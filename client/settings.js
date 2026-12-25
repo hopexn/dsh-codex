@@ -428,6 +428,45 @@ function Preferences({
                   { model: handoffModel },
                 ),
               ),
+              ...[
+                [
+                  'budget',
+                  'DSH Token 预算',
+                  '每个任务含子智能体和返工。按回报用量停止，可能超出，0 不限。',
+                ],
+                [
+                  'inputRate',
+                  '每百万输入 Token 单价',
+                  '含缓存，按统一单价估算。0 不计费。',
+                ],
+                [
+                  'outputRate',
+                  '每百万输出 Token 单价',
+                  '使用与输入相同的货币单位。0 不计费。',
+                ],
+              ].map(([key, title, hint]) =>
+                line(
+                  tr(title),
+                  h(SearchInput, {
+                    type: 'number',
+                    min: 0,
+                    max: key === 'budget' ? 1e9 : 1e6,
+                    step: key === 'budget' ? 1 : 'any',
+                    'aria-label': tr(title),
+                    defaultValue: prefs.spending[key],
+                    onChange: (e) => {
+                      if (e.target.validity.valid)
+                        save({
+                          spending: {
+                            ...prefs.spending,
+                            [key]: Number(e.target.value),
+                          },
+                        })
+                    },
+                  }),
+                  tr(hint),
+                ),
+              ),
               line(
                 tr('最大返工次数'),
                 pick(

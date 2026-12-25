@@ -18,6 +18,7 @@ const defaults = {
   detached: false,
   autoHandoff: false,
   reworkLimit: 2,
+  spending: { budget: 0, inputRate: 0, outputRate: 0 },
   showRecent: true,
   showUsage: true,
   warnQuota: true,
@@ -41,6 +42,12 @@ function loadPreferences() {
       steer: saved.steer === true,
       detached: saved.detached === true,
       autoHandoff: saved.autoHandoff === true,
+      spending: Object.fromEntries(
+        Object.keys(defaults.spending).map((key) => {
+          const value = saved.spending?.[key]
+          return [key, Number.isFinite(value) && value >= 0 ? value : 0]
+        }),
+      ),
       reworkLimit:
         Number.isInteger(saved.reworkLimit) &&
         saved.reworkLimit >= 0 &&

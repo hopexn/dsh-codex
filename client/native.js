@@ -454,10 +454,12 @@ function useProjectTools(
     open('browser', { url })
     return true
   }
-  const sessionId = session?.timeline?.sessionId
+  const ref = session?.handoff?.timeline || session?.timeline
+  const sessionId = ref?.sessionId
   const timeline = sessionId &&
     tools.retainTimeline &&
     tools.tabs.get('timeline') && {
+      ref,
       retain: tools.retainTimeline,
       open: (showing, toggle) =>
         open('timeline', {

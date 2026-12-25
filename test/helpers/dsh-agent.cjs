@@ -299,10 +299,16 @@ wire_api = "responses"
       await page.getByText('选择工作区目录').waitFor({ state: 'hidden' })
     }
     const isolated = await page.evaluate(async (path) => {
-      const response = await fetch('api/codex')
-      if (!response.ok) return false
-      const { projects, list } = await response.json()
-      return projects.length === 1 && projects[0] === path && !list.length
+      // Workspace registration may finish just after onboarding closes.
+      for (let i = 0; i < 40; i++) {
+        const response = await fetch('api/codex')
+        if (!response.ok) return false
+        const { projects, list } = await response.json()
+        if (list.length || projects.length)
+          return projects.length === 1 && projects[0] === path && !list.length
+        await new Promise((resolve) => setTimeout(resolve, 100))
+      }
+      return false
     }, project)
     check(isolated, 'isolation check failed')
     if (!chat) await button('Codex').click()
