@@ -27,6 +27,14 @@ async function exercise(page) {
       })
     }
     const body = request.postDataJSON()
+    if (body.action === 'features')
+      return route.fulfill({
+        json: {
+          ...info,
+          status: 'ready',
+          features: { commit: true, accountScope: false, historyImages: false },
+        },
+      })
     if (body.action === 'check')
       return route.fulfill({ json: { ...info, status: 'available' } })
     seen.body = body
@@ -61,8 +69,20 @@ async function exercise(page) {
   await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' })
   await page.setViewportSize({ width: 390, height: 760 })
   await button('返回 Codex').click({ trial: true })
+  await button('检测能力').press('Enter')
+  await cx.getByText(/部分历史记录和委派结果可能无法恢复/).waitFor()
+  assert.equal(approvals, 0)
+  assert.ok(
+    await cx
+      .locator('.cx-page-scroll')
+      .evaluate((el) => el.scrollWidth <= el.clientWidth),
+  )
   await button('检查更新').press('Enter')
   await cx.getByText('可升级至 0.10.0').waitFor()
+  assert.equal(
+    await cx.getByText(/部分历史记录和委派结果可能无法恢复/).count(),
+    0,
+  )
   assert.ok(
     await cx
       .locator('.cx-page-scroll')

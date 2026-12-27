@@ -14,6 +14,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { createService } from '../lib/index.js'
+import { cliFeatures } from '../lib/cli-update.js'
 
 const url = 'http://localhost/api/codex/cli'
 const check = { action: 'check' }
@@ -104,6 +105,60 @@ fs.writeFileSync(dir + '/bin/codex', '#!/bin/sh\\necho codex-cli 0.10.0\\n', { m
     finish,
   }
 }
+
+test('feature detection inspects only the selected local binary and cleans up its schema', async (t) => {
+  const f = fixture(t, true)
+  const marker = join(f.root, 'schema-path')
+  writeFileSync(
+    f.executable,
+    `#!${process.execPath}
+    const fs=require('node:fs')
+    const args=process.argv.slice(2)
+    if (args[0]==='--version') {console.log('codex-cli 0.1.2'); process.exit()}
+    const out=process.env.CODEX_HOME
+    require('node:assert/strict').deepEqual(args,['app-server','generate-json-schema','--out',out,'--experimental'])
+    require('node:assert/strict').equal(fs.realpathSync(out),process.cwd())
+    fs.writeFileSync(${JSON.stringify(marker)},out)
+    fs.writeFileSync('ClientRequest.json',JSON.stringify({oneOf:['thread/start','review/start','command/exec'].map(name=>({
+      properties:{method:{enum:[name]}}
+    }))}))
+    fs.mkdirSync('v2')
+    fs.writeFileSync('v2/ReviewStartParams.json',JSON.stringify({definitions:{ReviewTarget:{oneOf:[
+      {properties:{type:{enum:['commit']}}}
+    ]}}}))
+  `,
+    { mode: 0o700 },
+  )
+  const info = await f.call({ action: 'features' })
+  assert.equal(info.features.commit, true)
+  assert.equal(info.features.checks, false)
+  assert.equal(info.features.historyImages, false)
+  assert.equal(info.features.accountScope, false)
+  assert.equal(existsSync(readFileSync(marker, 'utf8')), false)
+  writeFileSync(f.executable, '#!/bin/sh\necho "codex-cli 0.1.2"\n', {
+    mode: 0o700,
+  })
+  assert.equal((await f.call({ action: 'features' })).features, null)
+  assert.equal(f.network.mock.callCount(), 0)
+})
+
+test(
+  'real CLI protocol probe reports a feature matrix independent of package source',
+  {
+    skip: !process.env.TEST_CODEX,
+    timeout: 20000,
+  },
+  async () => {
+    const features = await cliFeatures(process.env.TEST_CODEX, {
+      PATH: process.env.PATH,
+    })
+    assert.equal(typeof features.search, 'boolean')
+    assert.equal(typeof features.accountScope, 'boolean')
+    assert.equal(typeof features.historyImages, 'boolean')
+    assert.equal(features.commit, true)
+    assert.equal(features.checks, true)
+  },
+)
 
 test('local probe never goes online, handles missing/invalid executables and filters output', async (t) => {
   const f = fixture(t)

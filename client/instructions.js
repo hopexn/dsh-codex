@@ -12,6 +12,7 @@ const languages = {
 }
 
 const defaults = {
+  projects: {},
   language: 'auto',
   sendOnEnter: true,
   steer: false,
@@ -28,11 +29,45 @@ const defaults = {
   model: '',
   effort: '',
 }
+// Keep permissions, login, provider and automation opt-in global. A project
+// may only override these explicitly selected task preferences.
+function projectProfile(value) {
+  const profile = {}
+  for (const name of ['model', 'apiModel', 'effort']) {
+    if (typeof value?.[name] === 'string')
+      profile[name] = value[name].slice(0, 128)
+  }
+  if (
+    Number.isInteger(value?.reworkLimit) &&
+    value.reworkLimit >= 0 &&
+    value.reworkLimit <= 10
+  )
+    profile.reworkLimit = value.reworkLimit
+  if (value?.spending)
+    profile.spending = Object.fromEntries(
+      Object.keys(defaults.spending).map((key) => {
+        const n = value.spending[key]
+        return [key, Number.isFinite(n) && n >= 0 ? n : 0]
+      }),
+    )
+  if (
+    Array.isArray(value?.checks) &&
+    value.checks.length <= 3 &&
+    value.checks.every((c) => typeof c === 'string' && c.length <= 256)
+  )
+    profile.checks = value.checks
+  return profile
+}
 function loadPreferences() {
   try {
     const saved = JSON.parse(localStorage.getItem(prefKey))
     if (!saved) return defaults
     return {
+      projects: Object.fromEntries(
+        Object.entries(saved.projects || {})
+          .filter(([path, value]) => path && value && typeof value === 'object')
+          .map(([path, value]) => [path, projectProfile(value)]),
+      ),
       language:
         typeof saved.language === 'string' &&
         Object.hasOwn(languages, saved.language)

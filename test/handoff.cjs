@@ -2,17 +2,41 @@ const assert = require('node:assert/strict')
 const { withDsh } = require('./helpers/dsh-agent.cjs')
 const mode = process.env.TEST_HANDOFF || 'manual'
 const direct = mode.startsWith('direct')
+const screenshot =
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+ip1sAAAAASUVORK5CYII='
 const taskText = '将 sum.js 中的减法改为加法，验证 1 + 2 = 3。'
 const full = process.env.TEST_HANDOFF_ACCESS === 'full'
 let writer
+let beforeReviewReply
 const hold = Promise.withResolvers()
 const verified = Promise.withResolvers()
 const seen = { cx: 0, dsh: 0 }
+const report = (name) =>
+  JSON.stringify({
+    summary: name + '_REVIEW',
+    findings: [{ file: 'sum.js', line: 1, issue: name + '_FINDING' }],
+  })
 async function respond(req, res) {
+  if (req.url === '/v1/files') {
+    req.resume()
+    res.writeHead(404, { 'Content-Type': 'application/json' })
+    return res.end('{}')
+  }
   let raw = ''
   req.setEncoding('utf8')
   for await (const chunk of req) raw += chunk
   const data = JSON.parse(raw)
+  if (mode === 'cross') {
+    seen.scope ??= []
+    seen.scope.push(
+      raw.includes('独立只读审查') &&
+        raw.includes('只看变更') &&
+        raw.includes('APPROVED_PATCH') &&
+        !raw.includes('PRIVATE_PATCH') &&
+        !raw.includes('SKIPPED_PATCH') &&
+        !raw.includes('_FINDING'),
+    )
+  }
   const event = (type, body) =>
     res.write(
       'event: ' +
@@ -25,6 +49,23 @@ async function respond(req, res) {
   if (req.url === '/v1/messages') {
     // Host title generation has no tools. Keep it outside the task counter.
     const step = data.tools ? ++seen.dsh : 0
+    if (mode === 'cross') {
+      assert.equal(data.tools, undefined)
+      seen.dsh++
+    }
+    if (step === 1)
+      seen.image = data.messages.some(
+        (m) =>
+          m.role === 'user' &&
+          Array.isArray(m.content) &&
+          m.content.some(
+            (part) =>
+              part.type === 'image' &&
+              part.source?.type === 'base64' &&
+              part.source.media_type.startsWith('image/') &&
+              part.source.data.length > 50,
+          ),
+      )
     if (step === 1 || step === 4)
       assert.ok(
         raw.includes(
@@ -99,7 +140,10 @@ async function respond(req, res) {
     if (step === 1)
       seen.plan = raw.includes('将 sum.js') && !raw.includes('请制定修复计划')
     if (step === 4)
-      seen.retry = raw.includes('需要补充测试') && raw.includes('DSH_REPORT_3')
+      seen.retry =
+        (mode === 'checks'
+          ? raw.includes('以下验收命令未通过') && raw.includes('node check.mjs')
+          : raw.includes('需要补充测试')) && raw.includes('DSH_REPORT_3')
     event('message_start', {
       message: { role: 'assistant', usage: { input_tokens: 12 } },
     })
@@ -129,7 +173,12 @@ async function respond(req, res) {
         index: 0,
         delta: {
           type: 'text_delta',
-          text: step ? 'DSH_REPORT_' + step : '求和测试',
+          text:
+            mode === 'cross'
+              ? report('DSH')
+              : step
+                ? 'DSH_REPORT_' + step
+                : '求和测试',
         },
       })
     }
@@ -144,14 +193,19 @@ async function respond(req, res) {
   }
   const n = ++seen.cx + (mode === 'direct' ? 5 : direct ? 1 : 0),
     id = 'resp_' + n
+  beforeReviewReply?.()
   const text =
-    n === 1 || n === 5
-      ? '<proposed_plan>\n# 修复求和\n\n将 sum.js 中的减法改为加法，验证 1 + 2 = 3。\n</proposed_plan>'
-      : mode === 'parallel'
-        ? 'verified\n[PASS]'
-        : n === 2 || mode === 'limit'
-          ? '需要补充测试。\n[CHANGES]'
-          : '已验证。\n[PASS]'
+    mode === 'cross'
+      ? report('CODEX')
+      : mode === 'parallel' && raw.includes('互相独立、可单独测试')
+        ? '{"tasks":[{"scope":"任务甲","files":[]},{"scope":"任务乙","files":[]}],"deferred":"汇总后检查接口"}'
+        : n === 1 || (n === 5 && mode !== 'parallel')
+          ? '<proposed_plan>\n# 修复求和\n\n将 sum.js 中的减法改为加法，验证 1 + 2 = 3。\n</proposed_plan>'
+          : mode === 'parallel' || (mode === 'checks' && n === 2)
+            ? 'verified\n[PASS]'
+            : n === 2 || mode === 'limit'
+              ? '需要补充测试。\n[CHANGES]'
+              : '已验证。\n[PASS]'
   const item = {
     id: 'msg_' + n,
     type: 'message',
@@ -161,6 +215,8 @@ async function respond(req, res) {
   event('response.created', { response: { id } })
   if (n === 2)
     seen.review =
+      (mode !== 'checks' ||
+        (raw.includes('node check.mjs') && raw.includes('MODULE_NOT_FOUND'))) &&
       (!direct || raw.includes(taskText)) &&
       raw.includes('DSH_REPORT_3') &&
       raw.includes('只读验收')
@@ -210,12 +266,101 @@ async function exercise(page, project, _url, cli) {
       .getByRole('button', { name: 'Codex', exact: true })
       .first()
       .click()
+    if (mode === 'cross') {
+      const fs = require('node:fs')
+      fs.appendFileSync(project + '/sum.js', '// APPROVED_PATCH\n')
+      fs.appendFileSync(project + '/count.js', '// SKIPPED_PATCH\n')
+      fs.writeFileSync(project + '/.env', 'X=PRIVATE_PATCH\n')
+      await editor.fill('/cross-review 旧提示')
+      await editor.press('Enter')
+      const focus = cx.getByLabel('审查重点', { exact: true })
+      await focus.fill('只看变更')
+      await focus.dispatchEvent('keydown', {
+        key: 'Escape',
+        isComposing: true,
+        bubbles: true,
+      })
+      assert.equal(await focus.inputValue(), '只看变更')
+      await focus.press('Escape')
+      assert.equal(await editor.inputValue(), '/cross-review 只看变更')
+      await editor.press('Enter')
+      await cx.getByRole('checkbox', { name: '选择 count.js' }).press('Space')
+      const toggle = cx.getByRole('button', { name: 'sum.js 的差异' })
+      await toggle.press('Enter')
+      await cx
+        .locator('.cx-merge-file')
+        .getByText(/APPROVED_PATCH/)
+        .first()
+        .waitFor()
+      await toggle.press('Enter')
+      assert.equal(await cx.getByText(/PRIVATE_PATCH/).count(), 0)
+      await btn('开始会审').click()
+      await page
+        .getByRole('button', { name: '取消', exact: true })
+        .last()
+        .click()
+      assert.equal(seen.cx + seen.dsh, 0)
+      await btn('开始会审').press('Enter')
+      await page
+        .getByRole('button', { name: '确认', exact: true })
+        .last()
+        .click()
+      await cx.getByText('独立审查结果').waitFor({ timeout: 25000 })
+      await cx.getByText('双方均提及此行').nth(1).waitFor()
+      if (process.env.TEST_SCREENSHOTS)
+        await page.screenshot({
+          path: process.env.TEST_SCREENSHOTS + '/cross.png',
+        })
+      await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' })
+      await page.setViewportSize({ width: 360, height: 740 })
+      assert.ok(
+        await cx
+          .locator('.cx-page-scroll')
+          .evaluate((el) => el.scrollWidth <= el.clientWidth + 1),
+      )
+      if (process.env.TEST_SCREENSHOTS)
+        await page.screenshot({
+          path: process.env.TEST_SCREENSHOTS + '/cross-dark.png',
+        })
+      await btn('将意见加入草稿').click()
+      assert.match(await editor.inputValue(), /CODEX_FINDING[\s\S]*DSH_FINDING/)
+      assert.doesNotMatch(await editor.inputValue(), /^\/cross-review/)
+      assert.deepEqual(seen.scope, [true, true])
+      assert.equal(seen.cx, 1)
+      assert.equal(seen.dsh, 1)
+      assert.equal(seen.pageError, undefined)
+      return
+    }
     if (mode !== 'manual') {
+      await editor.waitFor()
       await btn('Codex 设置').click()
       await btn('模型与任务').click()
       const toggle = cx.getByRole('switch', { name: '自动接力', exact: true })
       const limit = cx.getByLabel('最大返工次数', { exact: true })
       assert.equal(await limit.inputValue(), '2')
+      if (mode === 'checks') {
+        await cx.getByRole('switch', { name: '自定义当前项目' }).press('Space')
+        const invalid = cx.getByLabel('验收命令 2')
+        await invalid.fill('node check.mjs | cat')
+        await btn('保存验收命令').press('Enter')
+        await cx.getByText(/不支持 Shell 语法/).waitFor()
+        assert.ok(await invalid.evaluate((el) => el.matches(':focus')))
+        assert.equal(await invalid.getAttribute('aria-invalid'), 'true')
+        await invalid.fill('')
+        await cx.getByLabel('验收命令 1').fill('node check.mjs')
+        await btn('保存验收命令').click()
+        await page
+          .getByRole('button', { name: '确认', exact: true })
+          .last()
+          .click()
+        await btn('返回 Codex').click()
+        await btn('Codex 设置').click()
+        await btn('模型与任务').click()
+        assert.equal(
+          await cx.getByLabel('验收命令 1').inputValue(),
+          'node check.mjs',
+        )
+      }
       if (mode === 'budget') await cx.getByLabel('DSH Token 预算').fill('1')
       if (mode === 'auto')
         await cx.getByLabel('每百万输入 Token 单价').fill('2.5')
@@ -249,6 +394,17 @@ async function exercise(page, project, _url, cli) {
     if (direct) {
       const review = mode !== 'direct'
       await editor.fill(taskText)
+      if (!review) {
+        await cx
+          .locator('input[type=file]')
+          .first()
+          .setInputFiles({
+            name: 'example.png',
+            mimeType: 'image/png',
+            buffer: Buffer.from(screenshot, 'base64'),
+          })
+        await btn('预览第 1 张图片').waitFor()
+      }
       await btn('添加').click()
       await cx
         .getByRole('button', { name: /交给 DSH/ })
@@ -304,11 +460,56 @@ async function exercise(page, project, _url, cli) {
       if (review)
         assert.ok(seen.review && seen.retry && seen.second && seen.checked)
       else {
+        assert.ok(seen.image)
+        assert.equal(await btn('预览第 1 张图片').count(), 0)
         assert.equal(await currentThread(), undefined)
         await cx
           .getByText(/DSH_REPORT_3/)
           .first()
           .waitFor()
+        if (process.env.TEST_RESTART) {
+          const reopened = await cli.restart()
+          const result = await reopened.evaluate(async () => {
+            const { list } = await (await fetch('api/codex')).json()
+            const { id, project, write } = list[0]
+            const url = 'api/codex?id=' + id
+            const before = await (await fetch(url)).json()
+            const { handoff } = before.list[0]
+            const r = await fetch(url, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                id,
+                project,
+                handoffId: handoff.id,
+                expectedWrite: write,
+                action: 'handoffRecover',
+              }),
+            })
+            const after = await r.json()
+            return {
+              recoverable: handoff.recoverable,
+              ok: r.ok,
+              error: after.error,
+              content: JSON.stringify(after.messages),
+              raw: JSON.stringify(before),
+            }
+          })
+          assert.ok(result.recoverable)
+          assert.ok(
+            !result.raw.includes('DSH_REPORT_3') &&
+              !result.raw.includes(screenshot),
+          )
+          assert.ok(result.ok, result.error)
+          assert.match(result.content, /DSH_REPORT_3/)
+          assert.ok(
+            result.content.includes(taskText) &&
+              !result.content.includes(screenshot),
+          )
+          assert.equal(seen.cx, 0)
+          assert.equal(seen.dsh, 3)
+          return
+        }
         await editor.fill('/dsh --review')
         await editor.press('Enter')
         assert.equal(await check.getAttribute('aria-checked'), 'true')
@@ -396,10 +597,34 @@ async function exercise(page, project, _url, cli) {
           .first()
           .click()
       }
-      const passed = ['auto', 'background', 'occupied'].includes(mode)
+      const passed = ['auto', 'background', 'occupied', 'checks'].includes(mode)
       const label = passed ? '自动接力完成' : '已达返工上限'
       await cx.getByText(new RegExp(label)).waitFor({ timeout: 25000 })
       assert.equal(await editor.inputValue(), '保留草稿')
+      if (mode === 'checks') {
+        await cx
+          .getByText('node check.mjs · 退出码 0', { exact: true })
+          .waitFor()
+        await btn('逐轮差异').press('Enter')
+        const rounds = cx.getByRole('button', { name: /^第 \d+ 轮$/ })
+        await rounds.nth(1).waitFor()
+        await btn('check.mjs').click()
+        await cx
+          .locator('.cx-merge-file')
+          .getByText(/SUM_OK/)
+          .first()
+          .waitFor()
+        await rounds.first().press('Enter')
+        await btn('sum.js').press('Enter')
+        await cx
+          .locator('.cx-merge-file')
+          .getByText(/a \+ b/)
+          .first()
+          .waitFor()
+        assert.equal(await btn('check.mjs').count(), 0)
+        await btn('返回 Codex').click()
+        assert.equal(await editor.inputValue(), '保留草稿')
+      }
       assert.equal(seen.cx, mode === 'zero' ? 2 : 4)
       assert.equal(seen.dsh, mode === 'zero' ? 3 : 5)
       if (mode === 'occupied') {
@@ -423,7 +648,12 @@ async function exercise(page, project, _url, cli) {
       page.getByRole('button', { name: '确认', exact: true }).last().click()
     if (mode === 'parallel') {
       await btn('并行工作树').press('Enter')
-      await cx.getByLabel('任务 1 的范围').fill('任务甲')
+      await btn('让 Codex 建议分工').press('Enter')
+      await cx.getByText(/汇总后检查接口/).waitFor()
+      assert.equal(seen.dsh, 0)
+      await btn('填入建议').click()
+      assert.equal(await cx.getByLabel('任务 1 的范围').inputValue(), '任务甲')
+      await cx.getByLabel('并行总预算', { exact: true }).fill('50000')
       await cx.getByLabel('任务 2 的范围').fill('任务乙')
       await btn('并行执行并自动验收').click()
       await confirm()
@@ -450,7 +680,75 @@ async function exercise(page, project, _url, cli) {
         await page.screenshot({
           path: process.env.TEST_SCREENSHOTS + '/parallel.png',
         })
-      await btn('任务甲').click()
+      await btn('汇总与合并').press('Enter')
+      await cx.getByText('2 个任务 · 2 项变更 · 1 个重叠文件').waitFor()
+      const versions = cx.getByRole('checkbox', { name: '选择 lane.txt' })
+      const first = versions.first()
+      const second = versions.last()
+      await first.press('Space')
+      await second.press('Space')
+      assert.ok(!(await first.isChecked()) && (await second.isChecked()))
+      const filter = cx.getByLabel('筛选文件', { exact: true })
+      await filter.fill('lane')
+      await filter.dispatchEvent('keydown', {
+        key: 'Escape',
+        isComposing: true,
+      })
+      assert.equal(await versions.count(), 2)
+      await btn('合并所选文件 (1)').click()
+      await page
+        .getByRole('button', { name: '取消', exact: true })
+        .last()
+        .click()
+      assert.ok(!fs.existsSync(project + '/lane.txt'))
+      await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' })
+      await page.setViewportSize({ width: 390, height: 800 })
+      await btn('合并所选文件 (1)').press('Enter')
+      await confirm()
+      await cx.getByText('本次已合并 1 个文件').waitFor()
+      await cx.getByText('主工作区已有改动', { exact: true }).waitFor()
+      assert.equal(
+        await cx.getByText('已合并到主工作区', { exact: true }).count(),
+        1,
+      )
+      assert.equal(fs.readFileSync(project + '/lane.txt', 'utf8').trim(), 'B')
+      assert.ok(await cx.evaluate((el) => el.scrollWidth <= el.clientWidth + 1))
+      if (process.env.TEST_SCREENSHOTS)
+        await page.screenshot({
+          path: process.env.TEST_SCREENSHOTS + '/merged.png',
+        })
+      await btn('整体只读验收').press('Enter')
+      await confirm()
+      await cx.getByText('verified', { exact: false }).first().waitFor()
+      await cx.getByText('上次整体验收通过').waitFor()
+      assert.equal(seen.cx, 5)
+      assert.equal(await editor.inputValue(), '保留草稿')
+      await btn('汇总与合并').press('Enter')
+      await cx.getByText('本次已合并 1 个文件').waitFor()
+      await btn('返回 Codex').click()
+      assert.equal(await editor.inputValue(), '保留草稿')
+      await editor.fill('/parallel')
+      await editor.press('Enter')
+      await cx.getByText(/2 个任务 · 2 项变更/).waitFor()
+      beforeReviewReply = () =>
+        fs.writeFileSync(project + '/lane.txt', 'manual\n')
+      await btn('整体只读验收').press('Enter')
+      await confirm()
+      await cx.getByText('上次整体验收未给出结论').waitFor()
+      beforeReviewReply = undefined
+      assert.equal(await cx.getByText('上次整体验收通过').count(), 0)
+      assert.equal(fs.readFileSync(project + '/lane.txt', 'utf8'), 'manual\n')
+      assert.equal(seen.cx, 6)
+      await btn('汇总与合并').press('Enter')
+      await cx
+        .getByText(/已合并的文件有变化或差异不完整/)
+        .first()
+        .waitFor()
+      assert.ok(await btn('整体只读验收').isDisabled())
+      await btn('返回 Codex').click()
+      await page.setViewportSize({ width: 1320, height: 860 })
+      await btn('历史会话').click()
+      await cx.getByText('任务甲', { exact: true }).first().click()
       await cx.getByText('自动返工 0/1', { exact: false }).first().waitFor()
       return
     }

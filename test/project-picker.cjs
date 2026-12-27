@@ -33,7 +33,9 @@ async function exercise(page, project) {
       p,
     )
   await checkProject(project)
-  const dialog = page.getByRole('dialog', { name: '选择工作区目录' })
+  const dialog = page.getByRole('dialog', {
+    name: /^选择(?:工作区目录|文件夹)$/,
+  })
   if (process.env.TEST_SCREENSHOTS) {
     await cx
       .locator('.cx-model')
@@ -59,6 +61,7 @@ async function exercise(page, project) {
   await dialog.getByRole('button', { name: '打开', exact: true }).click()
   await page
     .getByRole('navigation')
+    .or(page.getByRole('tree', { name: '会话' }))
     .getByText('unused', { exact: true })
     .first()
     .waitFor()

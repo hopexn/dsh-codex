@@ -236,6 +236,7 @@ function useAttachments(viewKey, disabled, setError) {
       }
       reader.readAsDataURL(file)
     })
+    return true
   }
 
   function fileDrag(event) {
@@ -378,6 +379,7 @@ function useAttachments(viewKey, disabled, setError) {
       ),
   )
   return {
+    add,
     images: selected.map((item) => item.src).filter(Boolean),
     loading,
     discard: (id) =>

@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
+import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { setTimeout as delay } from 'node:timers/promises'
 import { createService } from '../lib/index.js'
@@ -196,6 +197,9 @@ test('delegation refuses invalid inputs, unregistered callers and unauthorized w
     ['review', { ...run, baseBranch: 'main' }],
     ['review', { baseBranch: '../main' }],
     ['review', { baseBranch: '--all' }],
+    ['review', { commit: '--all' }],
+    ['review', { commit: 'abc1234', baseBranch: 'main' }],
+    ['review', { commit: 'abc1234', prompt: 'other' }],
     ['steer', { prompt: 'missing id' }],
     ['stop', {}],
     ['result', {}],
@@ -288,10 +292,34 @@ test('DSH gets the completed public answer only, even when a turn fails or retur
 })
 
 test('each native review has its own read-only session and an unambiguous target', async (t) => {
-  const { call, calls, plan } = setup(t)
+  const { call, calls, plan, agent } = setup(t)
+  const cwd = agent.session.header.cwd
+  const git = (...args) =>
+    execFileSync('git', args, {
+      cwd,
+      encoding: 'utf8',
+      env: {
+        HOME: cwd,
+        PATH: process.env.PATH,
+        GIT_CONFIG_NOSYSTEM: '1',
+      },
+    }).trim()
+  git('init', '-q')
+  git(
+    '-c',
+    'user.name=Fixture',
+    '-c',
+    'user.email=fixture@example.invalid',
+    'commit',
+    '--allow-empty',
+    '-qm',
+    'fixture',
+  )
+  const sha = git('rev-parse', 'HEAD')
   plan.active = true
   const sessions = new Set()
   const targets = [
+    [{ commit: sha.slice(0, 9) }, { type: 'commit', sha }],
     [{}, { type: 'uncommittedChanges' }],
     [{ prompt: 'check diff' }, { type: 'custom', instructions: 'check diff' }],
     [

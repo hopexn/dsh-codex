@@ -136,9 +136,57 @@ async function exercise(page) {
   await choose.selectOption('en')
   seen.stage = 'reload'
   await page.reload()
+  const signIn = page.getByRole('button', { name: '登录', exact: true }).first()
+  if (
+    await signIn.waitFor({ timeout: 3000 }).then(
+      () => true,
+      () => false,
+    )
+  )
+    await page.keyboard.press('Escape')
   await page.getByRole('button', { name: 'Codex', exact: true }).first().click()
   await button('Codex settings').click()
   assert.equal(await choose.inputValue(), 'en')
+  seen.stage = 'narrow project commands'
+  await page.setViewportSize({ width: 320, height: 760 })
+  await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' })
+  const noOverflow = async () => {
+    assert.ok(
+      await panel
+        .locator('.cx-page-scroll')
+        .evaluate((el) => el.scrollWidth <= el.clientWidth + 1),
+    )
+  }
+  for (const [locale, heading] of [
+    ['de', 'Geplante Aufgabe'],
+    ['ru', 'Задача по расписанию'],
+  ]) {
+    await choose.selectOption(locale)
+    await panel.locator('.cx-return').click()
+    const task = '/schedule ' + draft
+    await editor.fill(task)
+    await editor.press('Enter')
+    await panel.getByRole('heading', { name: heading, exact: true }).waitFor()
+    const field = panel.locator('.cx-templates textarea')
+    assert.equal(await field.inputValue(), draft)
+    assert.match(
+      await panel.locator('pre').innerText(),
+      /codex_run.*codex_result/s,
+    )
+    await noOverflow()
+    await capture('schedule-' + locale)
+    await field.press('Escape')
+    assert.equal(await editor.inputValue(), task)
+    await editor.fill('/review --commit')
+    await editor.press('Enter')
+    await panel.locator('.cx-commits code').first().waitFor()
+    await noOverflow()
+    await capture('commits-' + locale)
+    await panel.locator('.cx-commits input').press('Escape')
+    await editor.fill('/config')
+    await editor.press('Enter')
+    await choose.waitFor()
+  }
   assert.ok(!seen.pageError)
 }
 withDsh({

@@ -185,7 +185,7 @@ wire_api = "responses"
     return { project, env }
   }
 
-  async function launch(project, env) {
+  async function launch(project, env, resumed = false) {
     const server = socket()
     server.listen(0, loopback)
     await once(server, 'listening')
@@ -298,21 +298,45 @@ wire_api = "responses"
       await button('打开').click()
       await page.getByText('选择工作区目录').waitFor({ state: 'hidden' })
     }
-    const isolated = await page.evaluate(async (path) => {
-      // Workspace registration may finish just after onboarding closes.
-      for (let i = 0; i < 40; i++) {
-        const response = await fetch('api/codex')
-        if (!response.ok) return false
-        const { projects, list } = await response.json()
-        if (list.length || projects.length)
-          return projects.length === 1 && projects[0] === path && !list.length
-        await new Promise((resolve) => setTimeout(resolve, 100))
-      }
-      return false
-    }, project)
+    const isolated = await page.evaluate(
+      async ({ path, resumed }) => {
+        // Workspace registration may finish just after onboarding closes.
+        for (let i = 0; i < 40; i++) {
+          const response = await fetch('api/codex')
+          if (!response.ok) return false
+          const { projects, list } = await response.json()
+          if (list.length || projects.length)
+            return (
+              projects.length === 1 &&
+              projects[0] === path &&
+              (resumed
+                ? list.length === 1 && list[0].project === path
+                : !list.length)
+            )
+          await new Promise((resolve) => setTimeout(resolve, 100))
+        }
+        return false
+      },
+      { path: project, resumed },
+    )
     check(isolated, 'isolation check failed')
     if (!chat) await button('Codex').click()
     return page
+  }
+
+  async function stopHost() {
+    await browser?.close().catch(() => {})
+    if (host?.pid && host.exitCode === null && !host.signalCode) {
+      try {
+        process.kill(-host.pid, 'SIGTERM')
+      } catch {}
+      await Promise.race([once(host, 'exit'), wait(1500, null, { ref: false })])
+      if (host.exitCode === null && !host.signalCode) {
+        try {
+          process.kill(-host.pid, 'SIGKILL')
+        } catch {}
+      }
+    }
   }
 
   try {
@@ -328,11 +352,23 @@ wire_api = "responses"
 
     page = await launch(project, env)
     stage = null
-    await exercise(page, project, 'http://127.0.0.1:' + provider.address().port, {
-      executable: TEST_CODEX,
-      cwd: project,
-      env,
-    })
+    await exercise(
+      page,
+      project,
+      'http://127.0.0.1:' + provider.address().port,
+      {
+        executable: TEST_CODEX,
+        cwd: project,
+        env,
+        async restart() {
+          check(native, 'restart requires the native fixture')
+          await stopHost()
+          page = await launch(project, env, true)
+          stage = null
+          return page
+        },
+      },
+    )
   } catch (error) {
     if (stage) seen.stage = stage
     if (TEST_SCREENSHOTS && page)
@@ -346,20 +382,9 @@ wire_api = "responses"
     throw error
   } finally {
     await release?.()
-    await browser?.close().catch(() => {})
+    await stopHost()
     provider?.close()
     provider?.closeAllConnections()
-    if (host?.pid && host.exitCode === null && !host.signalCode) {
-      try {
-        process.kill(-host.pid, 'SIGTERM')
-      } catch {}
-      await Promise.race([once(host, 'exit'), wait(1500, null, { ref: false })])
-      if (host.exitCode === null && !host.signalCode) {
-        try {
-          process.kill(-host.pid, 'SIGKILL')
-        } catch {}
-      }
-    }
     if (tmp) fs.rmSync(tmp, { recursive: true, force: true })
   }
 }

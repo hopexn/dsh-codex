@@ -20,7 +20,93 @@ function readTemplates() {
   return []
 }
 const paramPattern = /\{\{([^{}\r\n]{1,60})\}\}/gu
-function TaskTemplates({ project, insert, prompt }) {
+function ScheduleDraft({ project, tools, initial, edit }) {
+  const [body, change] = useState(initial)
+  const [error, fail] = useState('')
+  const available = tools?.schedules?.()
+  const draft =
+    available && tools.scheduleDraft && tools.workspace(project)?.workspaceId
+  const text =
+    tr(
+      '请在当前项目中规划一项 DSH 定时任务。先与我确认执行时间、时区、工作范围和权限，再创建。每次执行时使用 codex_run 进行只读分析，并用 codex_result 获取结果。',
+    ) +
+    '\n\n' +
+    body.trim()
+  async function open(create) {
+    try {
+      if (create) await tools.scheduleDraft(project, text)
+      else await tools.openSchedules()
+    } catch {
+      fail(tr('无法打开 DSH 自动化任务，请检查工作区和宿主版本。'))
+    }
+  }
+  return h(
+    'div',
+    { className: 'cx-templates' },
+    h('small', null, project),
+    available &&
+      decisionButton({ onClick: () => open(false) }, tr('打开 DSH 自动化任务')),
+    h(
+      'label',
+      null,
+      tr('时间和任务要求'),
+      h('textarea', {
+        rows: 5,
+        value: body,
+        maxLength: promptLimit - '/schedule '.length,
+        name: 'schedule-draft',
+        autoComplete: 'off',
+        placeholder: tr(
+          '例如，每个工作日早上 9 点汇总昨日提交并检查回归风险。',
+        ),
+        onChange: (e) => {
+          change(e.target.value)
+          edit(e.target.value)
+        },
+      }),
+    ),
+    h(
+      'small',
+      null,
+      tr('仅准备文字草稿，不发送消息。请在 DSH 中核对任务、时间和权限。'),
+    ),
+    !draft &&
+      h(
+        'small',
+        null,
+        tr('当前宿主或项目不支持填写 DSH 草稿，可复制下面的要求。'),
+      ),
+    draft &&
+      text.length > promptLimit &&
+      h(
+        'small',
+        { role: 'alert' },
+        tr('添加后会超过 32,000 字符，已保留原草稿。请缩短内容后重试。'),
+      ),
+    !!body.trim() &&
+      h(
+        'section',
+        null,
+        h('pre', null, text),
+        h(
+          'div',
+          { className: 'cx-flex' },
+          h(Copy, { text }),
+          draft &&
+            decisionButton(
+              {
+                disabled: text.length > promptLimit,
+                onClick: () => open(true),
+              },
+              tr('追加到 DSH 草稿'),
+              true,
+            ),
+        ),
+      ),
+    error && h('small', { role: 'alert', className: 'cx-error' }, error),
+  )
+}
+function TaskTemplates({ project, insert, prompt, schedule }) {
   const [items, update] = useState(readTemplates)
   const [form, edit] = useState(null)
   const [selected, choose] = useState(null)
@@ -143,6 +229,14 @@ function TaskTemplates({ project, insert, prompt }) {
               'div',
               { className: 'cx-flex' },
               action(tr('取消'), () => choose(null)),
+              schedule &&
+                action(
+                  tr('定时任务'),
+                  () => schedule(filled),
+                  false,
+                  params.some((name) => !values[name]?.trim()) ||
+                    filled.length > promptLimit,
+                ),
               action(
                 tr('加入草稿'),
                 () => {

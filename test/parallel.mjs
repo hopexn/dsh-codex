@@ -95,3 +95,60 @@ test('parallel plans prepare all pinned worktrees before starting independent ag
   await assert.rejects(parallelPlans(s, body, runtime))
   assert.equal(launched.length, 2)
 })
+
+test('suggestions require structured independent scopes and keep dependencies separate', async () => {
+  const { splitProposal } = await import('../lib/parallel.js')
+  const sample = {
+    tasks: [
+      { scope: 'Edit UI', files: ['ui.js'] },
+      { scope: 'Edit service', files: ['api.js'] },
+    ],
+    deferred: 'integration',
+  }
+  assert.deepEqual(splitProposal(JSON.stringify(sample)), {
+    tasks: ['Edit UI · ui.js', 'Edit service · api.js'],
+    deferred: 'integration',
+  })
+  assert.equal(
+    splitProposal('{"tasks":[],"deferred":"sequential"}').tasks.length,
+    0,
+  )
+  for (const value of [
+    'no',
+    '{}',
+    '{"tasks":[],"deferred":""}',
+    JSON.stringify({ ...sample, tasks: [sample.tasks[0]] }),
+    JSON.stringify({ ...sample, tasks: Array(5).fill(sample.tasks[0]) }),
+    ...[
+      'UI.js',
+      './ui.js',
+      'UI.js/src',
+      '/tmp/api.js',
+      'a/../b',
+      '.git/index',
+    ].map((path) => JSON.stringify(sample).replace('api.js', path)),
+  ])
+    assert.throws(() => splitProposal(value))
+})
+
+test(
+  'real Codex suggestions leave no thread in local history',
+  {
+    skip: !process.env.TEST_CODEX,
+    timeout: 20000,
+  },
+  async (t) => {
+    const { localProvider } = await import('./helpers/app-server.mjs')
+    const { suggestTasks } = await import('../lib/parallel.js')
+    const { cliHistory } = await import('../lib/history.js')
+    const { opts, requests } = await localProvider(
+      t,
+      () =>
+        '{"tasks":[{"scope":"A","files":["foo"]},{"scope":"B","files":[]}],"deferred":"later"}',
+    )
+    const result = await suggestTasks({}, { text: 'sample plan' }, opts).done
+    assert.deepEqual(result.tasks, ['A · foo', 'B'])
+    assert.equal(requests.length, 1)
+    assert.equal((await cliHistory(opts, new Map())).threads.length, 0)
+  },
+)

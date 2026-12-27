@@ -190,6 +190,7 @@ function CliSettings({ cli }) {
   }
   const message = {
     local: tr('正在读取…'),
+    features: tr('正在读取本机 CLI 协议…'),
     check: tr('正在检查更新…'),
     upgrade: tr('正在升级…'),
     missing: tr('未找到 Codex CLI，请检查安装路径。'),
@@ -222,6 +223,15 @@ function CliSettings({ cli }) {
       h(
         'div',
         { className: 'cx-flex cx-cli-actions' },
+        version &&
+          decisionButton(
+            {
+              type: 'button',
+              disabled: !!pending,
+              onClick: () => load('features'),
+            },
+            tr('检测能力'),
+          ),
         decisionButton(
           {
             type: 'button',
@@ -262,6 +272,35 @@ function CliSettings({ cli }) {
         ),
       ),
     ),
+    info.features === null &&
+      h('small', { role: 'status' }, tr('此 CLI 未提供可解析的协议清单。')),
+    info.features &&
+      prefGroup(
+        tr('当前 CLI 声明的能力'),
+        !info.features.accountScope &&
+          h(
+            'small',
+            { role: 'status' },
+            tr(
+              '此 CLI 未声明按账号和会话筛选的能力，部分历史记录和委派结果可能无法恢复。可在 DSH 插件配置中用 executable 指定兼容的 CLI 路径。',
+            ),
+          ),
+        ...[
+          ['commit', tr('指定提交审查')],
+          ['checks', tr('沙箱验收命令')],
+          ['search', tr('历史正文搜索')],
+          ['historyImages', tr('历史图片')],
+          ['accountScope', tr('按账号筛选会话')],
+          ['queue', tr('原生消息队列')],
+          ['sections', tr('原生会话分组')],
+          ['deleteThread', tr('删除本地会话')],
+        ].map(([name, label]) =>
+          line(
+            label,
+            h('small', null, info.features[name] ? tr('支持') : tr('未声明')),
+          ),
+        ),
+      ),
     confirming &&
       h(ConfirmModal, {
         description: question,
@@ -273,8 +312,90 @@ function CliSettings({ cli }) {
   )
 }
 
+function checkDescription(checks) {
+  return checks?.length
+    ? '\n\n' +
+        tr('验收前将以项目写入权限运行以下命令') +
+        '\n' +
+        checks.join('\n')
+    : ''
+}
+
+function CheckSettings({ checks = [], save, project }) {
+  const fieldId = useId()
+  const [fields, change] = useState(() => [0, 1, 2].map((i) => checks[i] || ''))
+  const [warning, setWarning] = useState('')
+  const invalid = fields.findIndex((v) =>
+    /[\x00-\x1f\x7f|;&<>"'`$\\\p{Cf}]/u.test(v),
+  )
+  const values = fields.map((v) => v.trim()).filter(Boolean)
+  async function commit() {
+    if (invalid !== -1) {
+      document.getElementById(fieldId + '-' + invalid)?.focus()
+      return setWarning(
+        tr('请填写最多 3 条验收命令，每行限 256 字，不支持 Shell 语法。'),
+      )
+    }
+    if (
+      values.length &&
+      !(await confirmAction(
+        tr(
+          '允许在此项目及其并行工作树中自动运行验收命令？命令可修改项目文件，部分输出会发送给 Codex。请仅使用可信命令，勿填写凭据。',
+        ) +
+          '\n\n' +
+          project +
+          checkDescription(values),
+      ))
+    )
+      return
+    setWarning('')
+    save({ checks: values })
+  }
+  return prefGroup(
+    tr('验收命令'),
+    h(
+      'small',
+      { className: 'cx-lead' },
+      tr(
+        'DSH 执行和返工后，在 Codex 验收前按顺序运行。参数以空格分隔，单条限 120 秒。清空并保存可关闭。',
+      ),
+    ),
+    ...['npm test', 'npm run build', 'npm run lint'].map((placeholder, i) =>
+      line(
+        tr('命令 {n}', { n: i + 1 }),
+        h(SearchInput, {
+          id: fieldId + '-' + i,
+          value: fields[i],
+          maxLength: 256,
+          name: 'check-' + i,
+          autoComplete: 'off',
+          spellCheck: false,
+          'aria-invalid': !!warning && invalid === i,
+          'aria-describedby': warning && invalid === i ? fieldId : undefined,
+          placeholder,
+          'aria-label': tr('验收命令 {n}', { n: i + 1 }),
+          onChange: (e) => {
+            setWarning('')
+            change(fields.map((v, j) => (j === i ? e.target.value : v)))
+          },
+        }),
+      ),
+    ),
+    warning &&
+      h('div', { id: fieldId, className: 'cx-error', role: 'alert' }, warning),
+    decisionButton(
+      {
+        disabled: JSON.stringify(values) === JSON.stringify(checks),
+        onClick: commit,
+      },
+      tr('保存验收命令'),
+    ),
+  )
+}
+
 function Preferences({
   prefs,
+  projectOnly,
   save,
   catalog,
   refresh,
@@ -333,6 +454,40 @@ function Preferences({
         h(
           Fragment,
           null,
+          project &&
+            !legacy &&
+            prefGroup(
+              tr('项目偏好'),
+              line(
+                tr('自定义当前项目'),
+                toggle(tr('自定义当前项目'), projectOnly, async (value) => {
+                  if (
+                    !value &&
+                    !(await confirmAction(
+                      tr('移除此项目的独立设置和验收命令，恢复全局默认值？'),
+                    ))
+                  )
+                    return
+                  save({ projectOnly: value })
+                }),
+                project,
+              ),
+              h(
+                'small',
+                null,
+                tr(
+                  '单独保存模型、思考强度、预算、单价、返工上限与验收命令。权限和自动接力开关仍全局生效。',
+                ),
+              ),
+            ),
+          projectOnly &&
+            !legacy &&
+            h(CheckSettings, {
+              checks: prefs.checks,
+              project,
+              save,
+              key: project,
+            }),
           prefGroup(
             tr('新会话默认值'),
             line(
@@ -448,6 +603,7 @@ function Preferences({
                 line(
                   tr(title),
                   h(SearchInput, {
+                    key: project + ':' + projectOnly + ':' + key,
                     type: 'number',
                     min: 0,
                     max: key === 'budget' ? 1e9 : 1e6,

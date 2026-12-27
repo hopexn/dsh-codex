@@ -64,12 +64,13 @@ Use the permissions button in the composer or `/permissions`. Resumed chats and 
 
 - **Model and reasoning effort.** Open the model menu at the bottom right. Search, refresh, or enter a model ID. Use the slider or arrow keys to change effort. Reset restores the active provider's defaults. Changes during a run apply to the next message. An unsupported effort falls back to an available default. On supported models, **∞** enables persistent reasoning without creating a goal.
 - **Files and folders.** Type `@filename`, press ⌘U or Ctrl+U, or use **+ → Files and folders** or `/mention`. Select with ↑ and ↓, insert a project-relative path with Enter or Tab, and dismiss with Esc. Folder paths end in `/`. Inserting one does not upload the directory.
-- **Images.** Paste, drag, or choose an image from **+**. Preview or remove attachments before sending. A regular or plan message accepts up to four PNG, JPEG, or WebP images totaling 5 MiB, with or without text. The CLI passes them to the selected model, which must support image input. Sent messages show the image count.
+- **Images.** Paste, drag, or choose an image from **+**. Preview or remove attachments before sending. A regular or plan message accepts up to four PNG, JPEG, or WebP images totaling 5 MiB, with or without text. The CLI passes them to the selected model, which must support image input. Sent messages show the image count. With a compatible CLI, expand an earlier message to load one image at a time. You can enlarge it or attach it to the current draft. The plugin only requests inline input or generated images from a visible turn in this project. It never opens paths from `localImage` or downloads remote image URLs.
 - **Earlier chats.** Type `@` and choose **Reference a past chat**. Pick a project, chat, and message, then quote a selection or the entire message. The draft keeps the surrounding text and identifies the source project, chat, and turn. You can quote chats visible to the current CLI account without importing them. Check cross-project excerpts before sending.
 - **Skills and plugins.** The **+** menu includes skills, MCP, quick tasks, and enabled CLI plugins for the project. Quick tasks fill an editable draft. Selecting a plugin inserts `$plugin-name` and attaches a native reference to regular and plan messages in App Server mode. Delete the text to remove the reference. Legacy mode sends text only. Some plugins need a separate login.
 - **Send.** Enter sends and Shift+Enter adds a line. In settings you can switch to ⌘/Ctrl+Enter to send and Enter for a new line. Drafts do not store temporary write grants.
 - **Drafts.** Reopen the same project or chat after a reload to resume typing. The tab keeps up to 50 drafts in `sessionStorage`, including edits and saved review comments with source excerpts. Images stay in memory and disappear on reload. Choose **+ → Clear this draft** and confirm to remove text, comments, and pending images.
 - **Task templates.** Choose **+ → Task templates** to create one from scratch or from a draft. Templates live in browser `localStorage` and default to the current project. Turn off **This project only** to reuse a template across projects. For example, save `Check {{feature}} in {{file}}`, fill both fields, then review the draft before sending.
+- **Scheduled task.** Use `/schedule Every Monday at 9 AM, check the last week of changes` or open **Scheduled task** from a filled template. Review the proposed instructions and append them to a DSH draft, or copy them on older hosts. The plugin leaves the message unsent. Confirm the time zone, scope and permissions with DSH before creating a schedule. Use the native DSH automation panel to manage it.
 
 ![Model and reasoning effort](docs/model.png)
 
@@ -83,15 +84,23 @@ Press Shift+Tab, enter `/plan`, or choose **+ → Plan**. The blue **Plan mode**
 
 In a local Codex chat, finish a plan and select **Delegate to DSH…**. Check the destination model before confirming. The plugin sends the final plan to a new DSH chat in the same project. Before execution and rework, the plugin applies the current Codex access level to that DSH chat only. **Allow project edits** permits only the workspace and the native Git metadata grant for verified managed worktrees. **Full access** permits edits outside the project. The DSH chat uses its own tools, subagents and approvals. **View execution** opens the native chat. Stopping a task leaves existing changes in place.
 
-Read the report and choose **Verify with Codex** to send its last 12,000 characters to the original thread for a read-only check. An explicit final `[PASS]` marks success. For `[CHANGES]`, choose **Return to DSH** to send the findings back to the same chat. Without a verdict you can retry verification. These steps are manual by default. After a host restart, check the linked DSH chat for unfinished work. The plugin saves the link, never replays a write, and does not store reports in its session index. Requires App Server and compatible DSH session and subagent services.
+Read the report and choose **Verify with Codex** to send its last 12,000 characters to the original thread for a read-only check. Success requires a final `[PASS]` and passing project checks, if configured. For `[CHANGES]`, choose **Return to DSH** to send the findings back to the same chat. Without a verdict you can retry verification. These steps are manual by default. After a restart, use **Restore execution report** to retrieve a completed reply from the linked DSH project and request. If the thread has moved on, completion is uncertain, or the host lacks the required history service, check the native chat. Recovery never repeats a write or restarts automatic rework. The local index stores request identifiers and digests without report bodies or commands. Requires App Server and compatible DSH session and subagent services.
 
 If another client holds the thread writer lock, verification uses a temporary read-only branch of the original thread. The verdict appears in the panel and can trigger rework. It is not saved in the original CLI history.
 
-**Direct DSH tasks.** In an idle local chat with project edits or full access, type `/dsh Fix the addition in sum.js and add tests` or choose **+ → Delegate to DSH**. Each send opens a new native DSH session with just the task text (up to 16,000 characters). Include the relevant paths and requirements. This skips Codex planning and verification even with automatic plan handoff on. Use `/dsh --review Fix the addition in sum.js and add tests` or enable **Verify with Codex** for one task to request read-only verification and bounded rework. Both paths use the selected access and DSH budget. Open the native execution details for the full record after restart.
+**Direct DSH tasks.** In an idle local chat with project edits or full access, type `/dsh Fix the addition in sum.js and add tests` or choose **+ → Delegate to DSH**. Each send opens a new native DSH session with the task text (up to 16,000 characters) and any attached images. Image delegation requires a compatible DSH host and vision model. The same four-image and 5 MiB limits apply. Include the relevant paths and requirements. This skips Codex planning and verification even with automatic plan handoff on. Use `/dsh --review Fix the addition in sum.js and add tests` or enable **Verify with Codex** for one task to request read-only verification and bounded rework. Both paths use the selected access and DSH budget. Open the native execution details for the full record after restart.
 
-**Execution and blockers.** Open a child from the DSH catalog, follow its parent’s native Timeline or Todo list, or send instructions directly to the running DSH agent. Use the native chat for approvals and questions. When a report ends with `[BLOCKED]`, automatic handoff requests a read-only assessment and pauses for a decision.
+**Execution and blockers.** Open a child from the DSH catalog, follow its parent’s native Timeline or Todo list, or send instructions directly to the running DSH agent. Use the native chat for approvals and questions. When a report ends with `[BLOCKED]`, automatic handoff requests a read-only assessment and pauses for a decision. When DSH exposes workspace snapshots, **Changes by turn** shows up to 12 recent snapshots, including concurrent manual edits. Open a file to fetch its diff. Where snapshots are unavailable, use the full workspace diff.
 
-**Parallel worktrees.** With automation enabled, select **Assign tasks first** before sending a plan. Choose **Parallel worktrees** on the completed plan and describe 2–4 independent scopes. Confirmation starts one Codex branch and DSH session per detached checkout from the same Git HEAD. Each gets project-write permissions, automatic verification and its own rework limit. Open a task to inspect its work. Uncommitted changes stay in the original checkout. Review and merge manually. If setup fails, inspect any registered checkouts in the worktree manager.
+### Review and merge parallel work
+
+1. If automatic handoff is on, select **Assign tasks first** before sending the plan. On the completed plan, choose **Parallel worktrees**. Enter 2–4 independent tasks or use **Suggest tasks with Codex**. This temporary read-only call uses Codex quota. If the suggested paths overlap or leave the project, assign scopes manually. Check the paths and dependencies and edit each scope before confirming.
+2. Optionally set a shared DSH token budget. Zero means unlimited. The group counts subagents and rework across tasks in addition to any per-task cap. Usage arrives after a request, so the total can exceed the limit. A reached limit or unavailable metering stops further DSH execution in the group.
+3. Confirm to create a Codex branch and detached worktree per task from the same Git HEAD. Each DSH session gets project-write access with automatic verification and bounded rework. Uncommitted changes stay in the original checkout. If setup fails, inspect registered checkouts in the worktree manager.
+4. Open **Review and merge** or type `/parallel` in the parent chat. Filter paths, expand patches, and choose one version of each overlapping file. Only verified, unchanged text patches from the managed checkouts are eligible. Each batch accepts up to 100 files and 300,000 bytes of patches. Hidden or sensitive files, unsupported patches, incomplete diffs, changes to HEAD and existing edits to the target files can prevent selection or application.
+5. Confirm the destination and file list. Git checks the entire selection again and applies it to working files only. The index, commits and source worktrees stay intact. Choose **Verify combined changes** to run configured checks and ask Codex for a read-only review. Configured checks require project write access. The plugin compares saved digests with the current workspace before and after review. If a selected file changed or `/diff` returned incomplete results, the review cannot pass.
+
+### Control handoff and usage
 
 **Usage.** Set a per-task DSH token budget and input/output rates per million tokens under **Models and tasks → Plan handoff**. Zero disables the budget or omits a rate. Native usage includes local descendants and rework. Estimates apply one input price including cache traffic, in the currency you chose, excluding Codex and external services. Requests can overshoot before usage is reported. At the limit DSH stops and automatic mode requests one read-only assessment without further rework.
 
@@ -160,7 +169,7 @@ The main chat can continue other work. In **Codex → Chat history**, filter for
 | `codex_run` | Start a background task with `prompt`. Pass the latest `taskId` to continue its thread. Each turn gets a new ID and defaults to read-only. Specify `write: true` on every writable turn. |
 | `codex_status` | Check progress, pending requests, and whether steering is available. Omit `taskId` to list this chat's 20 most recent tasks. |
 | `codex_steer` | Send `prompt` to a running regular task by `taskId`. Independent reviews cannot be steered. |
-| `codex_review` | Start a separate read-only review of uncommitted changes. Optionally choose either `baseBranch` or a custom `prompt`. |
+| `codex_review` | Start an independent read-only review. Defaults to uncommitted changes. Select at most one of `baseBranch`, a local Git `commit` hash or a custom `prompt`. |
 | `codex_result` | Retrieve the final public reply by `taskId`. Set `waitMs` to wait up to 30 seconds. A timeout leaves the task running. Replies over 16,000 characters are marked as truncated. |
 | `codex_stop` | Stop that turn and cancel its queue, keeping changes already made. An old ID cannot stop a later turn. |
 
@@ -226,7 +235,9 @@ When a background chat finishes, fails, or needs approval or an answer, DSH can 
 
 ## Review and undo changes
 
-Run `/review` for uncommitted changes, `/review --base main` for a branch comparison, or `/review-new` for an independent read-only review.
+Run `/review` for uncommitted changes, `/review --base main` for a branch comparison, or `/review-new` for an independent read-only review. Use `/review --commit` to filter the latest 30 project commits by title or hash. Press Enter on a single match or select a commit. Both review commands accept a unique 7–64 digit hexadecimal commit prefix, such as `/review-new --commit 1a2b3c4`.
+
+Use **Dual-model review** in `/diff` or run `/cross-review [focus]`. Inspect the selected text patches (24,000 characters total) and both models before confirming. Codex uses a temporary read-only thread. The default DSH model receives the same patches and focus without tools. Both calls can incur charges. Check for secrets yourself even with the file filters. Compare the independent reports and shared line references, copy them or add them to the current draft. No fix is applied automatically.
 
 **View turn diff** shows changed files, line numbers, and additions and deletions. The toolbar diff button opens the latest turn with changes. Click a source link or line number to preview nearby lines in the current Git project. Previews support visible, non-ignored text source files up to 1 MiB. Review sensitive content yourself even when filtering is enabled.
 
@@ -238,7 +249,7 @@ Run `/review` for uncommitted changes, `/review --base main` for a branch compar
 
 [Comments across files](docs/comments.png)
 
-Filter by path and mark files **Reviewed** to focus on **Unreviewed only**. Review marks last for the current page. Multi-file patches support undo and reapply for one file at a time. Whole-turn actions are disabled when files are hidden or only some changes have been undone.
+Filter by path and mark files **Reviewed** to focus on **Unreviewed only**. The browser keeps up to 800 review digests in `localStorage`. A changed patch loses its mark while unaffected files keep theirs. Without browser storage or Web Crypto, marks stay in memory. Multi-file patches support undo and reapply for one file at a time. Whole-turn actions are disabled when files are hidden or only some changes have been undone.
 
 In a writable chat, wait for project tasks to finish, choose **Undo**, check the file list, and confirm. **Reapply** restores the change. Each action rechecks the original patch and changes only working files, leaving the Git index and chat intact. Restarting the service clears the reapply button state.
 
@@ -339,6 +350,8 @@ Open **Codex settings** or `/config`. Preferences save automatically in the brow
 - **General.** Choose the send shortcut and whether to show recent chats and context usage. Language defaults to **Follow DSH**. Choose Chinese, English, Japanese, Spanish, French, German, Russian, or Portuguese for the panel alone. Missing translations fall back to English. Native DSH files, terminals, and directory pickers keep the host language. Available effort levels depend on the model. Max and Ultra retain their spelling. Command arguments such as `/effort high` stay unchanged.
 - **Fonts.** Use DSH general settings for chat and composer text size. Additional font options control the interface, body text, code, tool output, and sidebar terminal. Changes apply immediately and supersede older Codex font preferences.
 - **Models and tasks.** Set default access, approvals, model, and effort for new chats across projects in this browser. Confirming full access as the default disables sandboxing for subsequent new chats. Existing chats retain their permissions. Imports, restored archives, and independent reviews start read-only. Delegation rules stay unchanged. You can also set follow-up behavior, separate review chats, and quota alerts.
+- **Customize this project.** Under **Models and tasks**, override the model, effort, DSH budget, prices and rework limit for the active project. Access, approvals and the automatic handoff switch remain global defaults.
+- **Verification commands.** Save and confirm up to three trusted commands such as `npm test`. Each accepts up to 256 characters, space-separated arguments and no shell syntax. Codex CLI runs them in order with project write access, networking disabled and a 120-second timeout per command. They run before verification after DSH work or rework, including parallel worktrees and combined verification. They may modify files. Output excerpts go to Codex, so keep credentials out. A failed check prevents a pass. Clear and save the fields to turn checks off.
 - **Archived chats.** Switch projects, filter loaded titles, and restore chats.
 - **Account and CLI.** Manage sign-in and inspect the executable, version, and transport.
 
@@ -346,7 +359,9 @@ Open **Codex settings** or `/config`. Preferences save automatically in the brow
 
 ### CLI updates
 
-Opening settings runs `codex --version` on the DSH host. Install the CLI or fix the path and select **Detect again** if needed. Only **Check for updates** queries the npm registry for the latest stable `@openai/codex` release. Supported hosts also offer these controls in **DSH Settings → Codex → Command-line tools**.
+Opening settings runs `codex --version` on the DSH host. Install the CLI or fix the path and select **Detect again** if needed. Only **Check for updates** queries the npm registry for the latest stable `@openai/codex` release. Supported hosts also offer these controls in **DSH Settings → Codex → Command-line tools**. Choose **Check capabilities** for a local protocol check, including commit reviews, historical images, account filters and sandboxed checks. A missing declaration can indicate an older CLI.
+
+If **Account-scoped history** shows **Not advertised**, restoring some chats and delegated results can fail. CLI 0.142.2 also lacks the historical image and text search APIs. Set `executable` in the [plugin configuration](#configuration) to the absolute path of a compatible CLI or set `DSH_CODEX_BIN` in the DSH launch environment. After restarting DSH, check the version and path displayed in settings.
 
 **Update** appears for recognized global npm installations on macOS and Linux when npm and a newer release are available. Check the path and version before confirming. All projects using that installation are affected. Finish tasks, sign-in, and authorization first. New tasks cannot start during an update.
 
@@ -366,7 +381,12 @@ Type `/` at the start of the composer. Search by localized name, command, or des
 | `/delete` | Confirm permanent deletion of a local chat or remove a cloud entry from the panel. |
 | `/plan [task]` | Toggle plan mode or start planning a task. |
 | `/review [instructions]`, `/review --base main` | Review uncommitted changes by default, supply instructions, or compare against a branch. |
-| `/review-new [instructions]` | Run a separate read-only review. Also accepts `--base branch`. Enable **Separate review chat** to make this the default. |
+| `/review-new [instructions]` | Run a separate read-only review. Also accepts `--base branch` and `--commit [hash]`. Enable **Separate review chat** to make this the default. |
+| `/review --commit [hash]` | Choose a recent commit or review one unique local hash. |
+| `/cross-review [focus]` | Preview selected text patches and request independent Codex and DSH reviews. |
+| `/dsh [--review] task` | Send text and optional images to DSH, optionally followed by Codex verification. |
+| `/parallel` | Review changes and selectively merge the latest parallel tasks from their parent chat. |
+| `/schedule [timing and task]` | Prepare an unsent DSH scheduling draft. |
 | `/goal [objective]`, `/goal pause`, `/goal clear` | Show, start, pause, or clear a goal. |
 | `/goal --budget 8000 objective`, `/goal budget 12000`, `/goal budget off` | Set, change, or remove a token budget. |
 | `/agents` | Inspect, steer, or interrupt eligible subagents. |
@@ -400,7 +420,7 @@ Type `/` at the start of the composer. Search by localized name, command, or des
 
 The default transport communicates with `codex app-server` over standard input and output. The project list restricts launch directories. The CLI sandbox determines file access.
 
-The plugin indexes pinned chats and the 30 most recent unpinned chats in `$DSH_HOME/codex/sessions.json`, normally `~/.dsh/codex/sessions.json`. It stores project paths, titles (initially the first 36 characters of the task), thread IDs, pins, fork relationships, model and effort, latest token usage, permissions, execution state, and diagnostics for up to 1,000 turns per chat. Diagnostic records exclude prompt text, tool arguments, and output.
+The plugin indexes pinned chats and the 30 most recent unpinned chats in `$DSH_HOME/codex/sessions.json`, normally `~/.dsh/codex/sessions.json`. It stores project paths, titles (initially the first 36 characters of the task), thread IDs, pins, fork relationships, model and effort, latest token usage, permissions, execution state, and diagnostics for up to 1,000 turns per chat. Diagnostic records exclude prompt text, tool arguments, and output. Handoff and merge records also include request identifiers, parallel scopes, Git base information, group usage and verification digests. The index excludes command bodies, patch contents and execution reports.
 
 The local CLI owns the transcript. The index cannot restore deleted CLI history. Recovery starts with up to 30 recent turns and reconstructs historical diffs from saved patches. Each page retains up to 200 messages and 600,000 characters, with a 32,000-character limit per text item. For turn diffs over 300,000 characters, inspect the changes locally.
 
@@ -430,7 +450,7 @@ Plugin configuration takes precedence over the corresponding environment variabl
 
 After editing `client/` in a source checkout, run `npm run build` and include the generated `lib/client.js` with your changes. The script combines the sources in the order defined by `client/entry.js` into the single module loaded by DSH. `npm run check:client` validates syntax and detects stale output. It runs before `npm test`.
 
-Run `npm test` for offline coverage of queues, chat isolation, interactive requests, history pagination, changes, and external service adapters. To include the real CLI with a temporary `CODEX_HOME` and a local simulated model, run `TEST_CODEX=/usr/local/bin/codex npm test`. These tests ran with CLI 0.180.0 on macOS.
+Run `npm test` for offline coverage of queues, chat isolation, interactive requests, history pagination, changes, and external service adapters. To include the real CLI with a temporary `CODEX_HOME` and a local simulated model, run `TEST_CODEX=/usr/local/bin/codex npm test`. These tests ran on macOS with Codex CLI 0.180.0-alpha.5.1 from the desktop app.
 
 Optional browser tests use Chrome, Playwright, a temporary DSH profile and Git project, a real CLI, and simulated model responses. Replace the paths below with absolute paths on your machine. Optionally set `TEST_SCREENSHOTS` to a directory for captures.
 
@@ -441,7 +461,7 @@ export TEST_PLAYWRIGHT=/path/to/node_modules/playwright
 node test/browser.cjs
 ```
 
-Set `TEST_DSH` per suite. The `browser`, `settings`, `tool-timeline`, and `dsh-agent` suites were run on DSH 0.1.5-rc.2 and the remaining browser suites on 0.3.0-rc.5. Native integrations need a DSH build with the corresponding components. Timeline tests also use `@deepseek-ai/dsh-timeline`.
+Set `TEST_DSH` per suite. The `browser`, `settings`, `tool-timeline`, and `dsh-agent` suites ran on DSH 0.1.5-rc.3 and the remaining browser suites on 0.4.0-alpha.1. Native integrations need a DSH build with the corresponding components. Timeline tests also use `@deepseek-ai/dsh-timeline`.
 
 | Command | Coverage |
 | --- | --- |
@@ -460,6 +480,12 @@ Set `TEST_DSH` per suite. The `browser`, `settings`, `tool-timeline`, and `dsh-a
 | `node test/instructions.cjs` | Read-only viewing, editing, preview, selection, creation, save conflicts, discard confirmation, IME, narrow dark layout, and chat drafts. |
 | `node test/turn-navigation.cjs` | Previews, keyboard jumps, draft reload and removal, windowed replies, search, and scroll position across eight CLI turns and 40 simulated older turns. |
 | `node test/handoff.cjs` | Set `TEST_HANDOFF` to `direct`, `direct-review` or `direct-menu` to test direct tasks. Default covers planning, native DSH edits, read-only verification, rework, task progress and cancellation in a temporary workspace. Both models use local fixtures. Set `TEST_HANDOFF` to `auto`, `limit`, `zero`, `pause`, `background`, `occupied`, `catalog`, `parallel`, or `budget` to exercise the automatic flow. |
+| `TEST_HANDOFF=parallel node test/handoff.cjs` | Suggested scopes, two worktrees, overlapping files, cancellation, selective merge, combined review and edits during verification. |
+| `TEST_HANDOFF=checks node test/handoff.cjs` | Project checks, failed tests overriding a pass, rework and DSH change snapshots. |
+| `TEST_HANDOFF=cross node test/handoff.cjs` | Patch selection and filtering, both model calls, common lines, narrow layout and draft insertion. |
+| `TEST_RESTART=1 TEST_HANDOFF=direct node test/handoff.cjs` | Real host restart and explicit report recovery without replay. |
+| `node test/review-images.cjs` | CLI features, persistent review marks, commit picker, image retrieval and draft reuse. |
+| `node test/schedule.cjs` | Native automation navigation and draft transfer without submission. |
 | `node test/native-ui.cjs` | DSH settings and fonts, permissions, menus, images, tools, links, approvals, diff comments, native progress, task trees, keyboard interaction, and drafts. Subagent cards use simulated snapshots. |
 | `node test/timeline.cjs` | Auto-expand preferences, precision, segments, multiple trees, chat isolation, narrow dark layout, and IME drafts. |
 | `node test/dsh-agent.cjs` | All six delegation tools, live panel updates, follow-ups, stopping, review notifications, and real edits in a temporary Git project. Both models are simulated locally. |

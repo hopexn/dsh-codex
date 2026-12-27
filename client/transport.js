@@ -103,7 +103,9 @@ function useSessionTransport({
           const latest =
             openedProjects(result, recent)[0] ||
             (result.projects.length === 1 && result.projects[0])
-          if (latest) move(latest)
+          // The user may have opened settings while the first snapshot was
+          // still in flight. Selecting a default project is not navigation.
+          if (latest) move(latest, '', { initialize: true })
         }
         if (result.busy) delay = streaming.current ? 5000 : 900
         if (

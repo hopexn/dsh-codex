@@ -273,6 +273,24 @@ function nativeTools(ctx, createPortal) {
   const tools = {
     workspace,
     tabs,
+    schedules: () =>
+      !!(
+        layout.selectPanel &&
+        ctx.slots
+          .entries?.('main')
+          .some((entry) => entry.options?.key === 'schedules')
+      ),
+    openSchedules: () => layout.selectPanel('schedules'),
+    scheduleDraft:
+      uiWorkspace.startSession &&
+      ((project, prompt) => {
+        const id = workspace(project)?.workspaceId
+        if (!id || !tools.schedules()) throw Error()
+        return uiWorkspace.startSession(id, {
+          prompt,
+          whenDraftExists: 'append',
+        })
+      }),
     shortcuts: ctx.get?.('shortcuts'),
     openSession: (id, project) => {
       if (directory(id) === project) uiWorkspace.openSession(id)

@@ -158,9 +158,8 @@ function splitDiff(diff) {
         next: sign === '-' ? '' : newNo++,
         text: text.slice(1),
       })
-    } else if (!/^index [0-9a-f]+\.\.[0-9a-f]+/.test(text)) {
-      file.rows.push({ text })
-    }
+    } else if (/^index [0-9a-f]+\.\.[0-9a-f]+/.test(text)) file.indexLine = text
+    else file.rows.push({ text })
   }
   return files
 }
@@ -421,6 +420,9 @@ function diffStats(added, removed) {
 }
 function DiffFile({
   actions,
+  choice,
+  note,
+  embedded,
   file,
   expanded,
   preview,
@@ -504,9 +506,8 @@ function DiffFile({
       row.text,
     )
   }
-  return h(
-    'section',
-    { className: 'cx-patch' },
+  const toggle =
+    !embedded &&
     h(
       'button',
       {
@@ -515,11 +516,18 @@ function DiffFile({
         onClick: () => setOpen(!open),
         'aria-expanded': open,
         'aria-controls': id,
+        'aria-label': choice ? file.title + tr(' 的差异') : undefined,
       },
       icon(open ? 'chevron' : 'right', 15),
-      h('span', { className: 'cx-patch-path' }, file.title),
+      !choice &&
+        h('span', { className: 'cx-patch-path', translate: 'no' }, file.title),
       diffStats(file.added, file.removed),
-    ),
+    )
+  return h(
+    'section',
+    { className: 'cx-patch' },
+    choice ? h('div', { className: 'cx-choice-row' }, choice, toggle) : toggle,
+    note && h('small', { className: 'cx-choice-note' }, note),
     h(
       'div',
       { id, hidden: !open },
@@ -574,7 +582,93 @@ function DiffFile({
     ),
   )
 }
-const reviewedFiles = new Map()
+const reviewStorage = 'dsh.codex.reviewed.v1'
+const reviewedFiles = new Set()
+function storedReviews() {
+  try {
+    const list = JSON.parse(localStorage.getItem(reviewStorage) || '[]')
+    if (Array.isArray(list))
+      return new Set(
+        list
+          .slice(-800)
+          .filter(
+            (key) => typeof key === 'string' && /^[a-f0-9]{64}$/.test(key),
+          ),
+      )
+  } catch {}
+  return new Set()
+}
+
+// Do not persist paths, hunks or project identifiers. Ignore offsets into
+// other files in the same patch, since those may change independently.
+async function reviewIdentity(scope, file) {
+  const text = JSON.stringify([
+    scope,
+    file.title,
+    file.indexLine,
+    file.rows.map(({ sign, text }) => [sign, text]),
+  ])
+  try {
+    const bytes = await crypto.subtle.digest(
+      'SHA-256',
+      new TextEncoder().encode(text),
+    )
+    return Array.from(new Uint8Array(bytes), (b) =>
+      b.toString(16).padStart(2, '0'),
+    ).join('')
+  } catch {
+    // An insecure origin can lack WebCrypto. Keep this fallback in memory.
+    return text
+  }
+}
+function useReviewProgress(scope, files) {
+  const [state, set] = useState(null)
+  useEffect(() => {
+    let closed = false
+    Promise.all(files.map((file) => reviewIdentity(scope, file))).then(
+      (keys) => {
+        if (closed) return
+        const stored = storedReviews()
+        const checked = new Set(
+          files
+            .filter(
+              (file, i) => stored.has(keys[i]) || reviewedFiles.has(keys[i]),
+            )
+            .map((file) => file.title),
+        )
+        set({ scope, files, keys, checked })
+      },
+    )
+    return () => {
+      closed = true
+    }
+  }, [scope, files])
+  if (state?.scope !== scope || state.files !== files) return [new Set(), null]
+  function mark(path, value) {
+    const key = state.keys[files.findIndex((file) => file.title === path)]
+    const checked = new Set(state.checked)
+    if (value) checked.add(path)
+    else checked.delete(path)
+    set({ ...state, checked })
+    reviewedFiles.delete(key)
+    if (/^[a-f0-9]{64}$/.test(key)) {
+      try {
+        const stored = storedReviews()
+        stored.delete(key)
+        if (value) stored.add(key)
+        localStorage.setItem(
+          reviewStorage,
+          JSON.stringify([...stored].slice(-800)),
+        )
+        return
+      } catch {}
+    }
+    if (value) reviewedFiles.add(key)
+    if (reviewedFiles.size > 30)
+      reviewedFiles.delete(reviewedFiles.values().next().value)
+  }
+  return [state.checked, mark]
+}
 function DiffPanel({
   undoneFiles,
   diff,
@@ -584,6 +678,8 @@ function DiffPanel({
   undone,
   applyPatch,
   sourceKey,
+  reviewScope,
+  crossReview,
   turnId,
   comments = [],
   onComments,
@@ -621,31 +717,15 @@ function DiffPanel({
   const [operation, setOperation] = useState(null)
   const [filter, setFilter] = useState('')
   const [unreadOnly, setUnreadOnly] = useState(false)
-  const [checked, setChecked] = useState(() =>
-    reviewedFiles.get(sourceKey)?.diff === diff
-      ? reviewedFiles.get(sourceKey).checked
-      : new Set(),
+  const [checked, mark] = useReviewProgress(
+    JSON.stringify([reviewScope, turnId || sourceKey]),
+    files,
   )
   const [reversed, setReversed] = useState(
     () => new Set(undoneFiles || (undone ? files.map((f) => f.title) : [])),
   )
-  const reverted =
-    !!files.length && files.every((f) => reversed.has(f.title))
+  const reverted = !!files.length && files.every((f) => reversed.has(f.title))
   const partial = !reverted && !!reversed.size
-  function mark(path, value) {
-    const next = new Set(checked)
-    if (value) next.add(path)
-    else next.delete(path)
-    setChecked(next)
-    if (sourceKey !== 'workspace') {
-      reviewedFiles.set(sourceKey, { diff, checked: next })
-      if (reviewedFiles.size > 30)
-        reviewedFiles.delete(reviewedFiles.keys().next().value)
-    }
-  }
-  useEffect(() => {
-    if (reviewedFiles.get(sourceKey)?.diff !== diff) setChecked(new Set())
-  }, [diff])
   const matches = (f) =>
     (!unreadOnly || !checked.has(f.title)) &&
     f.title.toLowerCase().includes(filter.toLowerCase().trim())
@@ -760,6 +840,11 @@ function DiffPanel({
         icon('files'),
         h('strong', null, title),
         h(Copy, { text: diff }),
+        crossReview &&
+          compactButton(
+            { onClick: crossReview, disabled: !!selection },
+            tr('双模型会审'),
+          ),
         h(
           'button',
           {
@@ -898,8 +983,8 @@ function DiffPanel({
                   check(
                     tr('已审查'),
                     checked.has(file.title),
-                    (value) => mark(file.title, value),
-                    !!selection,
+                    (value) => mark?.(file.title, value),
+                    !!selection || !mark,
                   ),
                   applyPatch &&
                     files.length > 1 &&

@@ -426,6 +426,127 @@ function finalPlan(session, messages) {
   if (last?.kind === 'Codex' && last.plan && last.text?.trim()) return last
 }
 
+function HistoryPictures({ session, message, active, select, attach }) {
+  const refs = message.imageRefs
+  const [state, set] = useState(null)
+  const [zoom, lightbox] = useState(false)
+  const { id, project } = session
+  const turnId = message.turnId
+  const itemId = refs[0].itemId
+  const open = !!active && active.itemId === itemId && active.turnId === turnId
+  const index = open ? refs[active.position]?.index : undefined
+  useEffect(() => {
+    set(null)
+    lightbox(false)
+    if (index == null) return
+    const ctrl = new AbortController()
+    request(
+      id,
+      { action: 'historyImage', id, project, turnId, itemId, index },
+      ctrl.signal,
+    )
+      .then(({ url }) => {
+        if (!ctrl.signal.aborted) set({ index, url })
+      })
+      .catch((e) => {
+        if (!ctrl.signal.aborted) set({ index, error: tr(e.message) })
+      })
+    return () => ctrl.abort()
+  }, [id, project, turnId, itemId, index])
+  const url = open && state?.index === index && state?.url
+  function reuse() {
+    const mime = url.slice(5, url.indexOf(';'))
+    const bytes = Uint8Array.from(atob(url.slice(url.indexOf(',') + 1)), (c) =>
+      c.charCodeAt(0),
+    )
+    if (
+      attach([new File([bytes], 'image.' + mime.split('/')[1], { type: mime })])
+    )
+      select(null)
+  }
+  return h(
+    'div',
+    { className: 'cx-history-images' },
+    h(
+      'div',
+      { className: 'cx-flex' },
+      icon('attach', 14),
+      compactButton(
+        {
+          'aria-expanded': open,
+          onClick: () => select(open ? null : { turnId, itemId, position: 0 }),
+        },
+        open
+          ? tr('收起图片')
+          : message.kind === '图片'
+            ? tr('查看生成的图片')
+            : tr('查看 {n} 张历史图片', { n: refs.length }),
+      ),
+      open &&
+        refs.length > 1 &&
+        h(
+          Fragment,
+          null,
+          compactButton(
+            {
+              disabled: !active.position,
+              onClick: () =>
+                select({ ...active, position: active.position - 1 }),
+            },
+            tr('上一张'),
+          ),
+          h(
+            'span',
+            { role: 'status' },
+            active.position + 1 + ' / ' + refs.length,
+          ),
+          compactButton(
+            {
+              disabled: active.position + 1 === refs.length,
+              onClick: () =>
+                select({ ...active, position: active.position + 1 }),
+            },
+            tr('下一张'),
+          ),
+        ),
+    ),
+    open &&
+      (!state || state.index !== index
+        ? h('small', { role: 'status' }, tr('正在加载…'))
+        : state.error
+          ? h('small', { role: 'alert' }, state.error)
+          : url &&
+            h(
+              Fragment,
+              null,
+              h(
+                'button',
+                {
+                  type: 'button',
+                  disabled: !ui.ImageLightbox,
+                  onClick: () => lightbox(true),
+                  'aria-label': tr('放大历史图片'),
+                },
+                h('img', {
+                  src: url,
+                  alt: tr('历史图片'),
+                  width: 320,
+                  height: 200,
+                }),
+              ),
+              attach && compactButton({ onClick: reuse }, tr('添加到当前草稿')),
+              zoom &&
+                ui.ImageLightbox &&
+                h(ui.ImageLightbox, {
+                  src: url,
+                  alt: tr('历史图片'),
+                  labels: { dialog: tr('图片预览'), close: tr('关闭图片预览') },
+                  onClose: () => lightbox(false),
+                }),
+            )),
+  )
+}
+
 function Transcript({
   finding,
   questions,
@@ -434,6 +555,7 @@ function Transcript({
   onResize,
   implement,
   handoff,
+  integration,
   execution,
   messages,
   session,
@@ -442,7 +564,9 @@ function Transcript({
   onEdit,
   onFork,
   preview,
+  attachImage,
 }) {
+  const [picture, selectPicture] = useState(null)
   const rows = useMemo(() => transcriptRows(messages), [messages])
   const lastUser = messages.findLast((msg) => msg.kind === '你')
   const lastReply = messages.findLast((msg) => msg.kind === 'Codex')
@@ -478,6 +602,19 @@ function Transcript({
   const forks = new Map([...turns].map(([id, msg]) => [msg, id]))
   function render(message, i) {
     const { kind, text, key } = message
+    const images =
+      !!message.imageRefs?.length &&
+      !!session.threadId &&
+      !!message.turnId &&
+      h(HistoryPictures, {
+        key: key || i,
+        session,
+        message,
+        active: picture,
+        select: selectPicture,
+        attach: attachImage,
+      })
+    if (kind === '图片' && images) return images
     if (kind === '差异' && ui.Button)
       return h(
         'span',
@@ -562,13 +699,14 @@ function Transcript({
             (matched ? ' cx-match' : ''),
           key: i,
         },
-        !!message.imageCount &&
-          h(
-            'div',
-            { className: 'cx-flex cx-image-count' },
-            icon('attach', 14),
-            message.imageCount + tr(' 张图片'),
-          ),
+        images ||
+          (!!message.imageCount &&
+            h(
+              'div',
+              { className: 'cx-flex cx-image-count' },
+              icon('attach', 14),
+              message.imageCount + tr(' 张图片'),
+            )),
         message.imageCount && text === '图片' ? null : text,
         (editable || fork) &&
           h(
@@ -725,6 +863,7 @@ function Transcript({
         ),
       ),
     !receipt && execution,
+    (!proposal || proposal.turnId !== session.parallelTurn) && integration,
     !hit &&
       !(
         execution &&

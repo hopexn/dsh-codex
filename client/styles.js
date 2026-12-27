@@ -79,9 +79,11 @@ html:not([data-platform]) [data-sidebar-drawer] [data-global-panel] .dscx .cx-ba
 .dscx .cx-handoff-start {display:inline-flex;align-items:center;gap:8px;margin:0 0 8px 8px;flex-wrap:wrap}
 .dscx .cx-handoff {border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin:10px 0 16px;display:grid;gap:10px;min-width:0}
 .dscx .cx-handoff .cx-flex {flex-wrap:wrap}
+.dscx .cx-split-proposal {display:grid;gap:8px;line-height:1.6;overflow-wrap:anywhere;background:var(--soft);padding:12px;border-radius:10px}
 .dscx .cx-handoff .cx-crop,.dscx .cx-handoff small,.dscx .cx-handoff-start small {color:var(--muted);font-size:.9em}
 .dscx .cx-parallel {width:100%;box-sizing:border-box;overflow-wrap:anywhere}
 .dscx .cx-parallel button {max-width:100%;white-space:normal;overflow-wrap:anywhere}
+.dscx .cx-integrated { flex-wrap:wrap; gap:10px; color:var(--sub); font-variant-numeric:tabular-nums }
 .dscx .cx-handoff .cx-host-input {min-width:min(140px,100%)}
 .dscx .cx-handoff summary {cursor:pointer;color:var(--sub)}
 .dscx .cx-handoff details div {white-space:pre-wrap;overflow-wrap:anywhere;max-height:210px;overflow:auto;margin-top:8px}
@@ -100,9 +102,18 @@ html:not([data-platform]) [data-sidebar-drawer] [data-global-panel] .dscx .cx-ba
 .dscx .cx-templates :is(section,label) { display:grid; gap:7px; min-width:0 }
 .dscx .cx-templates section { padding:14px; border:1px solid var(--line); border-radius:14px }
 .dscx .cx-templates .cx-flex { gap:6px; flex-wrap:wrap }
+.dscx .cx-templates button { max-width:100%; white-space:normal; overflow-wrap:anywhere }
 .dscx .cx-templates :is(pre,textarea) { margin:0; font:inherit; white-space:pre-wrap; overflow:auto; max-height:32vh; border:1px solid var(--line); border-radius:10px; padding:10px; width:100%; color:var(--ink); background:var(--soft) }
 .dscx .cx-templates :is(input,textarea) { min-width:0; width:100% }
 .dscx .cx-templates small { color:var(--sub) }
+.dscx .cx-templates textarea:focus-visible,.dscx :is(.cx-integration,.cx-templates,.cx-handoff) input:focus-visible:not(:where([data-cx-ui] *)) { outline:2px solid var(--accent); outline-offset:2px }
+.dscx .cx-templates.cx-commits section { gap:5px; padding:12px 0 0; border:0; border-top:1px solid var(--line); border-radius:0 }
+.dscx .cx-commits time { margin-inline-end:auto; color:var(--sub) }
+.dscx .cx-commits code,.dscx .cx-integration code { font:1em/1.6 var(--mono) }
+.dscx .cx-history-images { display:grid; gap:5px; max-width:100%; min-width:0; justify-items:start }
+.dscx .cx-history-images .cx-flex { flex-wrap:wrap; gap:4px }
+.dscx .cx-history-images button { min-width:0; max-width:100% }
+.dscx .cx-history-images img { max-width:100%; height:auto; max-height:30cqh; object-fit:contain; border-radius:var(--row-radius) }
 .dscx .cx-quick { flex:none; width:var(--content); justify-content:center; flex-wrap:wrap; gap:8px; margin:5px auto 0 }
 .dscx .cx-quick button { color:var(--sub); border:1px solid var(--line); border-radius:18px; padding:7px 13px; font-size:.95em }
 .dscx .cx-quick button:enabled:hover { color:var(--accent); background:var(--blue-bg) }
@@ -472,6 +483,50 @@ html:not([data-platform]) [data-sidebar-drawer] [data-global-panel] .dscx .cx-ba
 .dscx .cx-page { display:flex; flex:1; flex-direction:column; min-height:0 }
 .dscx .cx-page-scroll { flex:1; overflow:auto; min-height:0; scrollbar-width:thin }
 .dscx .cx-page-body { width:min(570px,90%); margin:clamp(20px,6cqh,60px) auto 60px; overflow-wrap:anywhere }
+.dscx .cx-page-body:has(.cx-integration) { width:min(900px,92%) }
+.dscx .cx-integration-controls { padding:10px 0; background:var(--base); display:grid; gap:7px; border-bottom:1px solid var(--line) }
+.dscx .cx-page-scroll:has(:is(.cx-integration,.cx-templates)) { overscroll-behavior:contain }
+.dscx :is(.cx-page,.cx-handoff,.cx-history-images) :is(button,.cx-file-choice) {touch-action:manipulation}
+.dscx .cx-page :is(h1,h2,h3) { text-wrap:balance }
+@container cx (min-width:600px) and (min-height:610px) {
+  .dscx .cx-integration-controls { position:sticky; top:0; z-index:2 }
+  .dscx .cx-page-scroll:has(.cx-integration-controls) { scroll-padding-block-start:11em }
+}
+.dscx .cx-integration .cx-flex { flex-wrap:wrap; gap:8px }
+.dscx .cx-integration :is(.cx-host-input,input:not([type=checkbox])) { flex:1; min-width:min(130px,100%) }
+.dscx .cx-integration .cx-lead { margin-bottom:12px; line-height:1.65 }
+.dscx .cx-integration button { white-space:normal; overflow-wrap:anywhere; max-width:100% }
+.dscx .cx-page .cx-integration small { color:var(--sub); line-height:1.6; margin:0; font-variant-numeric:tabular-nums }
+.dscx .cx-review-counts { display:flex; gap:4px 16px; flex-wrap:wrap; margin:12px 0 20px }
+.dscx .cx-cross h2,.dscx .cx-cross h3 { margin:0; font-weight:560; font-size:1.15em }
+.dscx .cx-cross h3 { font-size:1.07em }
+.dscx .cx-compare { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); margin:12px 0 24px; padding-block:16px; border-block:1px solid var(--line) }
+.dscx .cx-compare section { overflow-wrap:anywhere; padding-inline-end:20px }
+.dscx .cx-compare section+section { padding-inline:20px 0; border-inline-start:1px solid var(--line) }
+.dscx .cx-compare p { white-space:pre-wrap; line-height:1.65; margin:7px 0 14px }
+.dscx .cx-compare p:last-child { margin-bottom:0 }
+.dscx .cx-compare section>div+div { margin-top:14px }
+.dscx .cx-page .cx-compare small { color:var(--accent) }
+.dscx .cx-cross small.cx-error { color:var(--red) }
+.dscx .cx-merge-file { border-bottom:1px solid var(--line); min-width:0; content-visibility:auto; contain-intrinsic-block-size:auto 46px }
+.dscx .cx-merge-file .cx-patch { border:0; background:transparent }
+.dscx .cx-merge-file button.cx-patch-title { position:static; background:transparent; border-radius:var(--row-radius); padding:10px 8px }
+.dscx .cx-choice-row { display:flex; align-items:center; gap:8px; justify-content:space-between; padding:2px 0 2px 8px }
+.dscx .cx-choice-row button.cx-patch-title { width:auto; flex:none; min-height:38px }
+.dscx .cx-choice-row .cx-file-choice { min-width:0; min-height:38px; display:flex; align-items:center; gap:9px; line-height:1.5; overflow-wrap:anywhere; cursor:pointer }
+.dscx .cx-page .cx-merge-file small.cx-choice-note { padding:0 8px 8px }
+.dscx .cx-merge-file:has(input:checked) { background:var(--blue-bg) }
+.dscx .cx-execution-file { padding-block:8px }
+.dscx .cx-execution-file>.cx-flex { justify-content:space-between }
+.dscx .cx-execution-file button { font-family:var(--mono) }
+.dscx .cx-merge-file .cx-patch-lines { max-height:48cqh }
+@container cx (max-width:650px) {
+  .dscx .cx-compare { grid-template-columns:minmax(0,1fr); gap:14px }
+  .dscx .cx-compare section { padding:0 }
+  .dscx .cx-compare section+section { border-inline:0; padding:14px 0 0; border-top:1px solid var(--line) }
+  .dscx .cx-integration .cx-host-input { flex-basis:100% }
+  .dscx .cx-choice-row button.cx-patch-title,.dscx .cx-choice-row .cx-file-choice { min-height:44px }
+}
 .dscx .cx-page-body > h1 { font-size:2em; letter-spacing:-.03em; line-height:1.35; font-weight:560; outline:0; margin:0 0 9px }
 .dscx .cx-page-body:has(> .cx-instructions) { width:min(900px,92%); height:100%; display:flex; flex-direction:column; padding-block:clamp(16px,4cqh,40px); margin:0 auto }
 .dscx .cx-instruction-title { flex-wrap:wrap; gap:10px; font-size:clamp(20px,3cqw,25px) }

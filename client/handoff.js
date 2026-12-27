@@ -7,12 +7,45 @@ function Handoff({
   open,
   start,
   prefs,
+  recoveryChecks,
   move,
   tasks,
+  integrate,
+  changes,
+  workspaceDiff,
 }) {
   const [extra, setExtra] = useState('')
   const [split, setSplit] = useState(false)
   const [scopes, setScopes] = useState(['', ''])
+  const [budget, setBudget] = useState('0')
+  const [suggesting, suggest] = useState(false)
+  const [proposal, setProposal] = useState(null)
+  const [splitError, setSplitError] = useState('')
+  const proposalRequest = useRef(null)
+  useEffect(() => () => proposalRequest.current?.abort(), [])
+  async function propose() {
+    const ctrl = new AbortController()
+    proposalRequest.current = ctrl
+    suggest(true)
+    setSplitError('')
+    try {
+      const result = await request(
+        session.id,
+        {
+          id: session.id,
+          project: session.project,
+          action: 'parallelSuggest',
+          turnId: session.handoffPlan,
+        },
+        ctrl.signal,
+      )
+      if (!ctrl.signal.aborted) setProposal(result)
+    } catch (error) {
+      if (!ctrl.signal.aborted) setSplitError(tr(error.message))
+    } finally {
+      if (proposalRequest.current === ctrl) suggest(false)
+    }
+  }
   const row = session.handoff
   const status = row?.status
   const auto = session.auto
@@ -57,6 +90,12 @@ function Handoff({
   async function send(name, question, fields) {
     if (question) {
       let message = tr(question, { model })
+      if (['handoffStart', 'handoffParallel', 'handoffRetry'].includes(name))
+        message += checkDescription(
+          name === 'handoffRetry' ? row?.checks : prefs?.checks,
+        )
+      if (name === 'handoffVerify')
+        message += checkDescription(row.recovered ? recoveryChecks : row.checks)
       if (
         session.write === 'full' &&
         ['handoffStart', 'handoffRetry'].includes(name)
@@ -68,35 +107,61 @@ function Handoff({
     return submit(name, {
       ...fields,
       spending: prefs?.spending,
+      checks:
+        name === 'handoffVerify' && row.recovered
+          ? recoveryChecks
+          : prefs?.checks,
       expectedWrite: session.write,
       handoffId: row?.id,
       model,
       turnId: session.handoffPlan,
     })
   }
+  function verify() {
+    return send(
+      'handoffVerify',
+      row.needsChecks && !row.blocked && !row.exhausted
+        ? '运行项目验收命令，并将结果发给 Codex 进行只读验收？'
+        : null,
+    )
+  }
   function usage(item) {
     if (!item) return null
     return h(
       'small',
       { title: tr('输入 {input} · 输出 {output}', item) },
-      'DSH · ' + item.total.toLocaleString() + ' tokens',
+      'DSH · ' + item.total.toLocaleString(language()) + ' tokens',
       item.estimate != null &&
         ' · ' + tr('估算费用 {n}', { n: Number(item.estimate.toPrecision(5)) }),
     )
   }
   if (start) {
-    const branches = tasks.filter(
-      (t) =>
-        t.parentId === session.id &&
-        t.relation === 'parallel' &&
-        t.parentTurnId === session.handoffPlan,
-    )
+    const branches = tasks
+      .filter(
+        (t) =>
+          t.parentId === session.id &&
+          t.relation === 'parallel' &&
+          t.parentTurnId === session.handoffPlan,
+      )
+      .sort((a, b) => (a.parallelOrder ?? 0) - (b.parallelOrder ?? 0))
     if (session.parallelTurn && session.parallelTurn === session.handoffPlan)
       return h(
         'span',
         { className: 'cx-handoff cx-parallel' },
         h('strong', null, tr('并行工作树')),
-        branches.some((item) => item.handoffUsage) &&
+        session.group &&
+          h(
+            'small',
+            { role: 'status' },
+            tr('并行总预算 {used} / {max} tokens', {
+              used: session.group.total.toLocaleString(language()),
+              max: session.group.budget.toLocaleString(language()),
+            }),
+            session.group.exhausted && ' · ' + tr('已达预算，停止执行'),
+          ),
+        (!session.group ||
+          branches.some((item) => item.handoffUsage?.estimate != null)) &&
+          branches.some((item) => item.handoffUsage) &&
           usage(
             branches.reduce(
               (sum, item) => {
@@ -116,11 +181,15 @@ function Handoff({
           h(
             'span',
             { key: item.id, className: 'cx-flex', title: item.project },
-            action(item.title, () => move(item.project, item.id)),
+            compactButton(
+              { disabled: pending, onClick: () => move(item.project, item.id) },
+              item.title,
+            ),
             h('small', null, tr(labels[item.handoffStatus]) || taskLabel(item)),
             usage(item.handoffUsage),
           ),
         ),
+        branches.length > 0 && action('汇总与合并', integrate, true, busy),
         !branches.length && tr('请从历史会话查看并行任务'),
       )
 
@@ -164,16 +233,77 @@ function Handoff({
               '每项从 HEAD 创建独立工作树，仅允许项目写入。不会复制未提交改动或自动合并。',
             ),
           ),
+          h(
+            'span',
+            { className: 'cx-flex' },
+            suggesting
+              ? action('取消分析', () => proposalRequest.current?.abort())
+              : action('让 Codex 建议分工', propose, false, busy),
+            h(
+              'small',
+              null,
+              tr('使用临时只读会话分析计划，会消耗 Codex 用量。'),
+            ),
+          ),
+          suggesting && h('small', { role: 'status' }, tr('正在处理…')),
+          splitError && h('small', { role: 'alert' }, splitError),
+          proposal &&
+            h(
+              'span',
+              { className: 'cx-split-proposal' },
+              proposal.tasks.map((text, i) =>
+                h('span', { key: i }, i + 1 + '. ' + text),
+              ),
+              proposal.deferred &&
+                h(
+                  'small',
+                  null,
+                  tr('依赖与后续工作') + ' · ' + proposal.deferred,
+                ),
+              proposal.tasks.length > 1 &&
+                action('填入建议', async () => {
+                  if (
+                    scopes.some((text) => text.trim()) &&
+                    !(await confirmAction(tr('用建议替换已填写的任务范围？')))
+                  )
+                    return
+                  setScopes(proposal.tasks)
+                }),
+            ),
           scopes.map((value, i) =>
             h(SearchInput, {
               key: i,
               value,
+              name: 'task-scope-' + i,
+              autoComplete: 'off',
               maxLength: 500,
               placeholder: tr('任务 {n} 的范围', { n: i + 1 }),
               'aria-label': tr('任务 {n} 的范围', { n: i + 1 }),
               onChange: (e) =>
                 setScopes(scopes.map((x, j) => (i === j ? e.target.value : x))),
             }),
+          ),
+          h(
+            'label',
+            { className: 'cx-flex' },
+            tr('并行总预算'),
+            h(SearchInput, {
+              type: 'number',
+              name: 'group-budget',
+              autoComplete: 'off',
+              inputMode: 'numeric',
+              'aria-label': tr('并行总预算'),
+              min: 0,
+              max: 1e9,
+              step: 1,
+              value: budget,
+              onChange: (e) => setBudget(e.target.value),
+            }),
+            h(
+              'small',
+              null,
+              tr('所有 DSH 任务共享，0 不限。按请求结算，可能超出。'),
+            ),
           ),
           h(
             'span',
@@ -188,10 +318,19 @@ function Handoff({
                 send(
                   'handoffParallel',
                   '为每项任务创建工作树，交给 DSH（{model}）并行执行并按当前返工上限自动验收？每项单独计费。',
-                  { tasks: scopes, confirm: true, limit: prefs.reworkLimit },
+                  {
+                    tasks: scopes,
+                    confirm: true,
+                    limit: prefs.reworkLimit,
+                    groupBudget: Number(budget),
+                  },
                 ),
               true,
-              busy || scopes.some((x) => !x.trim()),
+              busy ||
+                suggesting ||
+                !/^\d+$/.test(budget) ||
+                Number(budget) > 1e9 ||
+                scopes.some((x) => !x.trim()),
             ),
           ),
         ),
@@ -230,6 +369,23 @@ function Handoff({
       h('small', { role: 'alert' }, tr('DSH 任务受阻')),
     row.scope && h('small', null, row.scope),
     usage(row.usage),
+    row.checkResults?.map((check) =>
+      h(
+        'small',
+        { key: check.line, className: check.exitCode === 0 ? '' : 'cx-error' },
+        check.line +
+          ' · ' +
+          (check.exitCode == null
+            ? tr('命令中断')
+            : tr('退出码 ') + check.exitCode),
+      ),
+    ),
+    row.groupExhausted &&
+      h(
+        'small',
+        { role: 'alert' },
+        tr(row.meterLost ? '无法继续，DSH 用量统计中断' : '并行总预算已用完'),
+      ),
     row.spending?.budget > 0 &&
       h(
         'small',
@@ -330,6 +486,8 @@ function Handoff({
         'div',
         { className: 'cx-flex' },
         h(SearchInput, {
+          name: 'handoff-steer',
+          autoComplete: 'off',
           value: extra,
           maxLength: 4000,
           placeholder: tr('给 DSH 追加指令'),
@@ -349,6 +507,17 @@ function Handoff({
           !extra.trim(),
         ),
       ),
+    row.recovered &&
+      h('small', null, tr('已恢复原报告，自动执行和返工保持关闭。')),
+    row.rounds?.map((round, i) =>
+      h(
+        'details',
+        { key: i },
+        h('summary', null, tr('第 {n} 轮报告与返工意见', { n: i + 1 })),
+        h('p', null, round.report),
+        h('p', null, round.feedback),
+      ),
+    ),
     row.report &&
       h(
         'details',
@@ -368,13 +537,16 @@ function Handoff({
         ),
       !active &&
         status === 'ready' &&
-        action(
-          '让 Codex 验收',
-          () => send('handoffVerify'),
-          true,
-          busy || !model,
-        ),
+        action('让 Codex 验收', verify, true, busy || !model),
       !active &&
+        session.parallelScope &&
+        status === 'passed' &&
+        row.canVerifyAgain &&
+        action('重新验收', verify, false, busy || !model),
+      row.recoverable &&
+        action('恢复执行报告', () => send('handoffRecover'), false, busy),
+      !active &&
+        !row.recovered &&
         status === 'changes' &&
         action(
           '退回 DSH 修复',
@@ -384,6 +556,9 @@ function Handoff({
           busy || !model || !canWrite,
         ),
       open && action('查看执行详情', () => open(row.sessionId)),
+      row.changeRefs?.length > 0
+        ? action('逐轮差异', changes)
+        : workspaceDiff && action('整个工作区差异', workspaceDiff),
       status === 'running' &&
         action('停止任务', () =>
           send(

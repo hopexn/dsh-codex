@@ -4,7 +4,7 @@ function Page({ tools, linked, renderFactorySlot, workspaces, dock }) {
   const [data, setData] = useState(empty)
   const [environments, setEnvironments] = useState({})
   const [view, setView] = useState(lastView)
-  const prefs = usePreferences()
+  const globalPrefs = usePreferences()
   const [stored, setStored] = useState(true)
   const [screen, setScreen] = useState('')
   const previousScreen = useRef('')
@@ -86,6 +86,8 @@ function Page({ tools, linked, renderFactorySlot, workspaces, dock }) {
   const busy =
     !!session && (newer ? activeStatus(session) : session.id === data.busy)
   const current = session?.project || view.project || ''
+  const localProfile = globalPrefs.projects[current]
+  const prefs = localProfile ? { ...globalPrefs, ...localProfile } : globalPrefs
   const canBrowse = !!(renderFactorySlot && workspaces?.create)
   const hostPicker = canBrowse && !data.fixedProjects ? workspaces : null
   const key = view.id || current
@@ -245,14 +247,28 @@ function Page({ tools, linked, renderFactorySlot, workspaces, dock }) {
     if (data.api === baseUrl && !unavailable) refresh()
   }
   function savePreferences(next) {
-    const value = { ...prefs, ...next }
+    const update = { ...next }
     if (api && next.model !== undefined) {
-      value.apiModel = next.model
-      value.model = prefs.model
+      update.apiModel = next.model
+      delete update.model
     }
+    const value = { ...globalPrefs, projects: { ...globalPrefs.projects } }
+    if (next.projectOnly !== undefined) {
+      if (next.projectOnly) value.projects[current] = projectProfile(prefs)
+      else delete value.projects[current]
+      delete update.projectOnly
+    }
+    if (localProfile && next.projectOnly === undefined) {
+      const local = projectProfile(update)
+      for (const name of Object.keys(local)) delete update[name]
+      value.projects[current] = { ...localProfile, ...local }
+    }
+    Object.assign(value, update)
     setStored(storePreferences(value))
     const modelChanged =
-      next.model !== undefined || next.effort !== undefined
+      next.model !== undefined ||
+      next.effort !== undefined ||
+      next.projectOnly !== undefined
     if (
       modelChanged ||
       next.access !== undefined ||
@@ -267,6 +283,8 @@ function Page({ tools, linked, renderFactorySlot, workspaces, dock }) {
               ? {
                   ...d,
                   ...(modelChanged &&
+                    ((!localProfile && next.projectOnly === undefined) ||
+                      current === id) &&
                     !d.prompt && { model: undefined, effort: undefined }),
                   ...(next.access !== undefined && {
                     write:
@@ -540,17 +558,11 @@ function Page({ tools, linked, renderFactorySlot, workspaces, dock }) {
       return setActionError(tr('DSH 模型不可用，请刷新后重试'))
     if (!write)
       return setActionError(tr('请先选择「允许修改项目」或「完全访问」'))
-    if (
-      busy ||
-      draft.editTurn ||
-      draft.tree ||
-      draft.plugins?.length ||
-      attachments.images.length
-    )
+    if (attachments.images.length && !data.handoffImages)
+      return setActionError(tr('此 DSH 版本不支持图片委派。'))
+    if (busy || draft.editTurn || draft.tree || draft.plugins?.length)
       return setActionError(
-        tr(
-          '请在空闲的本地会话中直接发送文本，移除图片、插件和新建工作树选项。',
-        ),
+        tr('请在空闲的本地会话中发送，移除插件和新建工作树选项。'),
       )
     return submit('direct', { review: !!review }, undefined, text)
   }
@@ -569,6 +581,12 @@ function Page({ tools, linked, renderFactorySlot, workspaces, dock }) {
   }
   function chooseCommand(name) {
     if (screen) show()
+    if (
+      ['schedule', 'cross-review'].includes(name) &&
+      menu?.key === 'commands' &&
+      /^\/[\p{L}\p{M}-]*$/u.test(prompt)
+    )
+      patch({ prompt: '/' + name })
     if (
       [
         'review',
@@ -598,12 +616,16 @@ function Page({ tools, linked, renderFactorySlot, workspaces, dock }) {
     if (target) setMenu({ key: type, label, target })
   }
   function reviewTask(arg, detached) {
+    if (arg === '--commit') return show('commits', detached ? 'detached' : '')
+    const commit = arg.match(/^--commit\s+([a-f0-9]{7,64})$/i)
+    if (/^--commit/i.test(arg) && !commit)
+      throw Error(tr('用法：/review --commit [7–64 位哈希]'))
     const match = arg.match(/^--base\s+(\S+)$/)
     if (arg.startsWith('--base') && !match)
       throw Error(tr('用法：/review --base main'))
     return submit(
       'run',
-      { baseBranch: match?.[1], detached },
+      { baseBranch: match?.[1], commit: commit?.[1], detached },
       'review',
       '/review' + (arg ? ' ' + arg : ''),
     )
@@ -664,7 +686,7 @@ function Page({ tools, linked, renderFactorySlot, workspaces, dock }) {
       if (exportJob.current === job) exportJob.current = null
     }
   }
-  async function execute(input, arg = '') {
+  async function execute(input, arg = '', preserveDraft = false) {
     if (locked.current) return
     const name = aliases.get(input) || input
     setMenu(null)
@@ -813,6 +835,13 @@ function Page({ tools, linked, renderFactorySlot, workspaces, dock }) {
         return show('agents')
       }
       if (name === 'side') return submit('side')
+      if (name === 'schedule') return show('schedule', arg)
+      if (name === 'cross-review') {
+        if (!data.reviewer || session?.cloud)
+          throw Error(tr('双模型会审不可用，请检查工作区和 DSH 模型。'))
+        if (arg.length > 1500) throw Error(tr('审查重点最多 1,500 字。'))
+        return show('crossReview', arg)
+      }
       if (name === 'review-new' || (name === 'review' && prefs.detached))
         return reviewTask(arg, true)
       if (
@@ -831,6 +860,12 @@ function Page({ tools, linked, renderFactorySlot, workspaces, dock }) {
       )
         throw Error(tr('请等待当前任务结束。'))
       if (name === 'review') return reviewTask(arg, false)
+      if (name === 'parallel') {
+        if (!session?.parallelTurn)
+          throw Error(tr('请从发起并行任务的会话打开。'))
+        if (prompt.trim().startsWith('/')) patch({ prompt: '' })
+        return show('parallel')
+      }
       if (name === 'worktree') {
         if (!current || unavailable) throw Error(tr('请先选择可用的项目。'))
         if (prompt.trim().startsWith('/')) patch({ prompt: '' })
@@ -958,7 +993,7 @@ function Page({ tools, linked, renderFactorySlot, workspaces, dock }) {
         select(paths[0])
         return
       }
-      if (prompt.startsWith('/')) patch({ prompt: '' })
+      if (!preserveDraft && prompt.startsWith('/')) patch({ prompt: '' })
       switch (name) {
         case 'new':
         case 'clear':
@@ -1040,6 +1075,11 @@ function Page({ tools, linked, renderFactorySlot, workspaces, dock }) {
     diagnostics: tr('效率诊断'),
     pwd: tr('当前目录'),
     worktrees: tr('Git 工作树'),
+    parallel: tr('汇总与合并'),
+    executionDiff: tr('逐轮差异'),
+    commits: tr('选择提交'),
+    schedule: tr('定时任务'),
+    crossReview: tr('双模型会审'),
     skills: tr('可用技能'),
     mcp: tr('MCP 服务'),
     help: tr('斜杠指令'),
@@ -1047,11 +1087,56 @@ function Page({ tools, linked, renderFactorySlot, workspaces, dock }) {
   function renderScreen() {
     const back = () => show()
     switch (screen) {
+      case 'schedule': {
+        const typed = /^\/schedule(?:\s|$)/.test(prompt.trimStart())
+        return h(ScheduleDraft, {
+          key,
+          project: current,
+          tools,
+          initial:
+            !typed && draft.schedule?.source === search
+              ? draft.schedule.text
+              : search,
+          edit: (text) =>
+            patch(
+              typed
+                ? { prompt: '/schedule ' + text }
+                : { schedule: { source: search, text } },
+            ),
+        })
+      }
+      case 'crossReview': {
+        const typed = /^\/cross-review(?:\s|$)/.test(prompt.trimStart())
+        return (
+          data.reviewer &&
+          h(CrossReview, {
+            key,
+            project: current,
+            id: view.id,
+            model,
+            effort,
+            dsh: data.reviewer,
+            initial: typed ? search : (draft.crossFocus ?? search),
+            edit: (text) =>
+              patch(
+                typed
+                  ? { prompt: '/cross-review ' + text }
+                  : { crossFocus: text },
+              ),
+            insert: (text) => {
+              if (!insert(text, undefined, typed ? '' : prompt)) return false
+              back()
+              return true
+            },
+          })
+        )
+      }
       case 'templates':
         return h(TaskTemplates, {
           key,
           project: current,
           prompt,
+          schedule: (text) => show('schedule', text),
           insert: (text) => {
             if (!insert(text)) return false
             back()
@@ -1072,6 +1157,7 @@ function Page({ tools, linked, renderFactorySlot, workspaces, dock }) {
       case 'config':
         return h(Preferences, {
           prefs: { ...prefs, model: defaultModel },
+          projectOnly: !!localProfile,
           changeProvider,
           save: savePreferences,
           supportsFullAccess: data.supportsFullAccess,
@@ -1104,6 +1190,46 @@ function Page({ tools, linked, renderFactorySlot, workspaces, dock }) {
         )
       case 'mcp':
         return h(McpPanel, { key: current, project: current })
+      case 'executionDiff':
+        return session?.handoff && h(ExecutionDiff, { key, session, request })
+      case 'commits':
+        return h(CommitPicker, {
+          key,
+          project: current,
+          detached: search === 'detached',
+          choose: (sha) => {
+            back()
+            return reviewTask('--commit ' + sha, search === 'detached')
+          },
+        })
+      case 'parallel':
+        return (
+          session?.parallelTurn &&
+          h(ParallelReview, {
+            key: key + session.parallelTurn,
+            session,
+            needsChecks: !!prefs.checks?.length,
+            request,
+            refresh: () => refreshSnapshot((n) => n + 1),
+            verify: async (token) => {
+              if (
+                !(await confirmAction(
+                  tr('让 Codex 只读验收主工作区合并后的整体改动？') +
+                    checkDescription(prefs.checks),
+                ))
+              )
+                return
+              back()
+              await submit('parallelVerify', {
+                turnId: session.parallelTurn,
+                expectedWrite: write,
+                confirm: true,
+                token,
+                checks: prefs.checks,
+              })
+            },
+          })
+        )
       case 'worktrees':
         return h(WorktreePanel, {
           key: current,
@@ -1286,8 +1412,8 @@ function Page({ tools, linked, renderFactorySlot, workspaces, dock }) {
     }
   }
 
-  function insert(text, plugin) {
-    const next = prompt.trim() ? prompt + '\n' + text : text
+  function insert(text, plugin, base = prompt) {
+    const next = base.trim() ? base + '\n' + text : text
     setMenu(null)
     editor.current?.focus()
     if (next.length > promptLimit) {
@@ -1322,7 +1448,7 @@ function Page({ tools, linked, renderFactorySlot, workspaces, dock }) {
       },
     }))
   }
-  function move(project, id = '') {
+  function move(project, id = '', { initialize = false } = {}) {
     commandRequest.current++
     if (id !== view.id) {
       setFinding(false)
@@ -1333,7 +1459,7 @@ function Page({ tools, linked, renderFactorySlot, workspaces, dock }) {
     setLocated(null)
     setWorkingDiff('')
     setFeedback('')
-    show()
+    if (!initialize) show()
     setAtEnd(!restoringScroll.current)
     review('')
     setLive(null)
@@ -1600,6 +1726,7 @@ function Page({ tools, linked, renderFactorySlot, workspaces, dock }) {
       if (action === 'direct') {
         Object.assign(payload, {
           prompt: content,
+          images: attachments.images,
           model: data.handoffModel,
           reviewModel: model,
           effort,
@@ -1607,6 +1734,7 @@ function Page({ tools, linked, renderFactorySlot, workspaces, dock }) {
           expectedWrite: session?.write,
           handoffId: session?.handoff?.id,
           review: value.review,
+          checks: value.review ? prefs.checks : [],
           limit: prefs.reworkLimit,
           spending: prefs.spending,
         })
@@ -1637,6 +1765,7 @@ function Page({ tools, linked, renderFactorySlot, workspaces, dock }) {
         )
           payload.autoHandoff = {
             model: data.handoffModel,
+            checks: prefs.checks,
             limit: prefs.reworkLimit,
             spending: prefs.spending,
           }
@@ -1660,6 +1789,7 @@ function Page({ tools, linked, renderFactorySlot, workspaces, dock }) {
           })
         if (command === 'review') {
           payload.baseBranch = value?.baseBranch
+          payload.commit = value?.commit
           if (value?.detached)
             Object.assign(payload, {
               id: '',
@@ -1678,7 +1808,11 @@ function Page({ tools, linked, renderFactorySlot, workspaces, dock }) {
         })
       else if (action === 'fork') payload.turnId = value?.turnId
       else if (action === 'rename') payload.name = value
-      else if (action === 'respond' || action.startsWith('handoff'))
+      else if (
+        action === 'respond' ||
+        action.startsWith('handoff') ||
+        action === 'parallelVerify'
+      )
         Object.assign(payload, value)
       else if (managingQueue)
         Object.assign(payload, { ...value, write, expectedWrite: write })
@@ -2884,29 +3018,65 @@ function Page({ tools, linked, renderFactorySlot, workspaces, dock }) {
                               : tr('加载更早消息'),
                           ),
                         h(Transcript, {
+                          attachImage:
+                            !pending &&
+                            !cannotResume &&
+                            !data.legacy &&
+                            !unavailable
+                              ? (files) => {
+                                  if (!attachments.add(files)) return false
+                                  setActionError('')
+                                  setFeedback(tr('图片已添加到当前草稿。'))
+                                  editor.current?.focus()
+                                  return true
+                                }
+                              : undefined,
                           execution:
                             !located &&
                             !finding &&
                             (session.handoff || session.auto?.phase === 'paused') &&
                             h(Handoff, {
                               session,
+                              prefs,
                               model: data.handoffModel,
                               submit,
                               busy,
                               pending,
                               key: session.id + session.handoff?.sessionId,
                               open: openHandoff,
+                              recoveryChecks:
+                                session.relation === 'parallel' &&
+                                session.handoff?.turnId === session.parentTurnId
+                                  ? (globalPrefs.projects[
+                                      data.list.find(
+                                        (s) => s.id === session.parentId,
+                                      )?.project
+                                    ]?.checks ?? prefs.checks)
+                                  : prefs.checks,
+                              changes: () => show('executionDiff'),
+                              workspaceDiff: () => execute('diff', '', true),
+                            }),
+                          integration:
+                            !located &&
+                            !finding &&
+                            !data.legacy &&
+                            session.parallelTurn &&
+                            h(IntegrationStatus, {
+                              session,
+                              busy: busy || pending,
+                              open: () => show('parallel'),
                             }),
                           handoff:
                             !located &&
                             !finding &&
-                            data.handoffModel &&
+                            (data.handoffModel || session.parallelTurn) &&
                             h(Handoff, {
                               key: session.id + session.handoffPlan,
                               start: true,
                               prefs,
                               move,
                               tasks: data.list,
+                              integrate: () => show('parallel'),
                               session,
                               model: data.handoffModel,
                               submit,
@@ -3077,6 +3247,17 @@ function Page({ tools, linked, renderFactorySlot, workspaces, dock }) {
                   }
                 : undefined,
             sourceKey: diff.key,
+            crossReview:
+              diff.key === 'workspace' && data.reviewer && !session?.cloud
+                ? () => {
+                    review('')
+                    show('crossReview')
+                  }
+                : undefined,
+            reviewScope:
+              diff.key === 'workspace'
+                ? current
+                : [current, session?.threadId || view.id],
             turnId:
               diff.turnId ||
               messages

@@ -21,6 +21,8 @@ window.__ModuleLoader__.load({
     // @include styles
     // @include markdown
     // @include review
+    // @include integration
+    // @include cross-review
     // @include tools
     // @include handoff
     // @include conversation

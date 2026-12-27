@@ -86,6 +86,9 @@ test(
     assert.equal(previous.result, 'public answer 1')
     assert.equal(previous.jobId, undefined)
     assert.equal((await result(later.taskId)).result, 'public answer 2')
+    // Once the newer thread is persisted, the old result must still be
+    // accessible by its exact owner and task, independent of list order.
+    assert.equal((await result(first.taskId)).result, 'public answer 1')
   },
 )
 

@@ -40,6 +40,7 @@ function fixture(t) {
       currentSelection: () => ({ provider: 'fixture', model: 'flash' }),
     },
   }
+  const sessions = new Map([['test', s]])
   const relay = handoffService(
     {
       get: (name) => services[name],
@@ -48,13 +49,13 @@ function fixture(t) {
         event = fn
       },
     },
-    new Map([['test', s]]),
+    sessions,
     () => {},
   )
   t.after(() => relay.dispose())
   const start = () =>
     relay.start(s, { model: 'flash', turnId: plan.turnId }, () => true)
-  return { s, policy, calls, relay, start, agent, event, services }
+  return { s, policy, calls, relay, start, agent, event, services, sessions }
 }
 
 test('handoff only admits complete, current, workspace-scoped panel plans', async (t) => {
@@ -348,4 +349,206 @@ test('direct tasks need an internal dispatch, retain only the native link after 
   assert.equal(row.handoff.sessionId, agent.id)
   assert.equal(row.handoff.status, 'delivered')
   assert.equal(row.auto, undefined)
+})
+
+test('one group counts snapshots only once and cancels other active worktrees on exhaustion', async (t) => {
+  const { s, start, relay, event, agent, sessions, services } = fixture(t)
+  const group = { turnId: 'turn-first', budget: 20, total: 0, usage: new Map() }
+  Object.assign(s, { id: 'first', parallelScope: 'One', group })
+  await assert.rejects(start, /用量统计/)
+  services.sessionProjections = {
+    getProjections: () => ({
+      values: {
+        tokenUsage: {
+          uncachedInputTokens: 8,
+          outputTokens: 2,
+        },
+      },
+    }),
+  }
+  const cancelled = []
+  agent.cancel = () => cancelled.push('first')
+  await start()
+  const other = {
+    ...s,
+    id: 'second',
+    parallelScope: 'Two',
+    handoff: { ...s.handoff, sessionId: 'second' },
+  }
+  const second = {
+    id: 'second',
+    session: { header: { id: 'second', cwd: s.project } },
+    status: 'idle',
+    cancel: () => cancelled.push('second'),
+  }
+  sessions.set('second', other)
+  services.agents.get = (id) => (id === agent.id ? agent : second)
+  const attempt = { type: 'assistant/attempt', data: {} }
+  event(agent.session, attempt)
+  event(agent.session, attempt)
+  assert.equal(group.total, 10)
+  assert.equal(cancelled.length, 0)
+  event(second.session, attempt)
+  await new Promise((resolve) => setImmediate(resolve))
+  assert.equal(group.total, 20)
+  assert.deepEqual(cancelled.sort(), ['first', 'second'])
+  for (const task of [s, other]) {
+    assert.equal(task.handoff.exhausted, true)
+    assert.equal(task.handoff.status, 'ready')
+    Object.assign(task.handoff, { status: 'changes', notes: 'try again' })
+    await assert.rejects(
+      relay.start(task, { action: 'handoffRetry' }, () => true),
+    )
+  }
+})
+
+test('restore a completed receipt from the exact stored request without reviving automation or replaying work', async (t) => {
+  const { s, agent, services, calls, relay, start } = fixture(t)
+  await start()
+  const { requestId } = calls[0]
+  s.handoff = savedHandoff(s.handoff)
+  const end = {
+    type: 'turn/end',
+    data: { turn: 3, reason: { kind: 'completed' } },
+  }
+  const events = [
+    { type: 'turn/start', data: { turn: 3 } },
+    {
+      type: 'user/message',
+      data: { source: { kind: 'user', rpcId: requestId } },
+    },
+    {
+      type: 'assistant/message',
+      data: {
+        message: {
+          content: [
+            { type: 'reasoning', text: 'PRIVATE' },
+            { type: 'text', text: 'report' },
+          ],
+        },
+      },
+    },
+    end,
+  ]
+  let disposed = 0
+  const cut = {
+    header: agent.session.header,
+    cursor: 3,
+    persistedEventCount: 3,
+    data: { readEvents: async (from, to) => events.slice(from, to) },
+    [Symbol.dispose]() {
+      disposed++
+    },
+  }
+  services.sessionQuery = { observeSession: async () => cut }
+  services.agents.get = () => undefined
+  const restore = () => relay.recover(s, () => true)
+  await assert.rejects(restore) // Synthetic closers in cold logs do not count.
+  cut.persistedEventCount = 4
+  events[1].data.source.rpcId = 'another'
+  await assert.rejects(restore)
+  events[1].data.source.rpcId = requestId
+  cut.header.cwd = '/other'
+  await assert.rejects(restore)
+  cut.header.cwd = s.project
+  events.push({ type: 'turn/start', data: { turn: 4 } })
+  cut.persistedEventCount++
+  await assert.rejects(restore)
+  events.pop()
+  cut.persistedEventCount--
+  await restore()
+  assert.equal(disposed, 5)
+  assert.equal(s.handoff.report, 'report')
+  assert.equal(s.handoff.status, 'ready')
+  assert.equal(s.auto, undefined)
+  assert.equal(relay.recoverable(s), false)
+  s.messages.push({ kind: 'Codex', turnId: 'review', text: 'retry\n[CHANGES]' })
+  relay.verify(s, () => ({ done: Promise.resolve(), reviewTurnId: 'review' }))
+  await Promise.resolve()
+  assert.equal(s.handoff.status, 'changes')
+  await assert.rejects(relay.start(s, { action: 'handoffRetry' }, () => true))
+  assert.equal(calls.length, 1)
+})
+
+test('recovery associates delayed file changes only with the requested turn', async (t) => {
+  const { s, agent, services, calls, relay, start } = fixture(t)
+  await start()
+  s.handoff = savedHandoff(s.handoff)
+  const change = (turn) => ({ type: 'workspace/changes', data: { turn } })
+  const events = [
+    change(1),
+    { type: 'turn/start', data: { turn: 2 } },
+    {
+      type: 'user/message',
+      data: { source: { kind: 'user', rpcId: calls[0].requestId } },
+    },
+    change(1),
+    {
+      type: 'assistant/message',
+      data: { message: { content: [{ type: 'text', text: 'ok' }] } },
+    },
+    { type: 'turn/end', data: { turn: 2, reason: { kind: 'completed' } } },
+    change(2),
+    change(1),
+  ].map((event, seq) => ({ ...event, seq }))
+  services.workspaceChanges = { diff() {} }
+  agent.session.seq = events.length
+  agent.session.readEvents = async (start, end) => events.slice(start, end)
+  await relay.recover(s, () => true)
+  assert.deepEqual(s.handoff.changeRefs, [{ seq: 6, turn: 2 }])
+  assert.equal(calls.length, 1)
+})
+
+test('DSH file previews are restricted to known turns, scoped visible files and non-sensitive text', async (t) => {
+  const { s, agent, services, relay, start, event } = fixture(t)
+  const summary = {
+    cwd: s.project,
+    turn: 1,
+    total: 4,
+    files: [
+      { path: 'src/example.js', added: 1, deleted: 0 },
+      { path: '../outside' },
+      { path: '/absolute' },
+      { path: '.env' },
+    ],
+  }
+  let line = '+valid'
+  services.workspaceChanges = {
+    summary(id, seq) {
+      assert.equal(id, agent.id)
+      assert.equal(seq, 15)
+      return summary
+    },
+    async diff() {
+      return {
+        kind: 'text',
+        path: summary.files[0].path,
+        hunks: [
+          { oldStart: 1, oldLines: 0, newStart: 1, newLines: 1, lines: [line] },
+        ],
+      }
+    },
+  }
+  await start()
+  const file = (index, seq = 15) => relay.changes(s, { seq, index })
+  await assert.rejects(file(0))
+  event(agent.session, { type: 'turn/start', data: { turn: 1 } })
+  for (const seq of [10, 15])
+    event(agent.session, { type: 'workspace/changes', seq, data: { turn: 1 } })
+  event(agent.session, {
+    type: 'workspace/changes',
+    seq: 18,
+    data: { turn: 2 },
+  })
+  assert.deepEqual(s.handoff.changeRefs, [{ seq: 15, turn: 1 }])
+  await assert.rejects(file(0, 10))
+  const list = await file()
+  assert.equal(list.files.length, 1)
+  assert.ok(list.hidden)
+  assert.match((await file(0)).patch, /\+valid/)
+  for (const i of [1, 2, 3, 4, -1, '0']) await assert.rejects(file(i))
+  line = '+password = "example-key"'
+  await assert.rejects(file(0))
+  summary.cwd = '/other'
+  await assert.rejects(file())
 })

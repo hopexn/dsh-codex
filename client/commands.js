@@ -29,10 +29,24 @@ const commandSections = {
   ],
   任务: [
     [
+      'schedule',
+      '定时任务',
+      'history',
+      '在 DSH 中管理自动化任务或准备任务草稿',
+      '时间和任务要求',
+    ],
+    [
+      'cross-review',
+      '双模型会审',
+      'book',
+      '用 Codex 和 DSH 独立审查所选文件',
+      '审查重点',
+    ],
+    [
       'review',
       '审查改动',
       'book',
-      '审查改动，支持 --base 分支名',
+      '审查改动，支持 --base 分支名、--commit [哈希]',
       '审查要求',
     ],
     [
@@ -40,7 +54,7 @@ const commandSections = {
       '独立审查',
       'book',
       '在独立只读会话中审查',
-      '--base 分支名 或 审查要求',
+      '--base 分支名、--commit [哈希] 或审查要求',
     ],
     ['agents', '子代理', 'agents', '查看本会话的子代理任务、回复和操作'],
     ['diagnostics', '诊断', 'gauge', '查看每轮耗时、模型调用和缓存命中率'],
@@ -63,6 +77,7 @@ const commandSections = {
     ['cd', '切换项目', 'folder', '切换项目目录', '工作区路径'],
     ['pwd', '当前目录', 'folder', '查看当前目录'],
     ['worktree', '工作树', 'branch', '查看、切换、创建与清理 Git 工作树'],
+    ['parallel', '汇总与合并', 'branch', '查看并合并本会话最近的并行任务'],
     ['diff', '工作区差异', 'files', '查看工作区差异'],
     ['init', '初始化项目', 'plus', '为项目生成 AGENTS.md'],
     [
@@ -227,6 +242,87 @@ function useResources(kind, project, query) {
     again,
   ]
 }
+function CommitPicker({ project, choose, detached }) {
+  const [data, refresh] = useResources('commits', project)
+  const [filter, setFilter] = useState('')
+  const calendar = new Intl.DateTimeFormat(language(), {
+    dateStyle: 'medium',
+    timeZone: 'UTC',
+  })
+  const list = data?.commits?.filter(({ sha, subject }) =>
+    (sha + ' ' + subject).toLowerCase().includes(filter.trim().toLowerCase()),
+  )
+  return h(
+    'div',
+    { className: 'cx-templates cx-commits' },
+    h(
+      'small',
+      null,
+      detached
+        ? tr('在独立只读会话中审查所选提交。')
+        : tr('在当前会话中只读审查所选提交。'),
+      ' ',
+      tr('按哈希或标题筛选最近 30 条提交'),
+    ),
+    h(
+      'div',
+      { className: 'cx-flex' },
+      h(SearchInput, {
+        name: 'commit-filter',
+        autoComplete: 'off',
+        spellCheck: false,
+        value: filter,
+        onChange: (e) => setFilter(e.target.value),
+        placeholder: tr('筛选提交') + '…',
+        'aria-label': tr('筛选提交'),
+        onKeyDown: (e) => {
+          if (
+            e.key !== 'Enter' ||
+            e.nativeEvent?.isComposing ||
+            e.keyCode === 229 ||
+            list?.length !== 1
+          )
+            return
+          e.preventDefault()
+          choose(list[0].sha)
+        },
+      }),
+      compactButton({ onClick: () => refresh((n) => n + 1) }, tr('刷新')),
+    ),
+    !data && h('small', { role: 'status' }, tr('正在加载…')),
+    data?.error && h('small', { role: 'alert' }, tr(data.error)),
+    list?.length === 0 &&
+      h('small', { role: 'status' }, tr('没有匹配的提交。')),
+    list?.map(({ sha, subject, date }) =>
+      h(
+        'section',
+        { key: sha },
+        h('strong', { translate: 'no' }, subject || sha.slice(0, 10)),
+        h(
+          'div',
+          { className: 'cx-flex' },
+          h('code', { title: sha, translate: 'no' }, sha.slice(0, 10)),
+          h(Copy, { text: sha }),
+          h(
+            'time',
+            { dateTime: date },
+            Number.isFinite(Date.parse(date))
+              ? calendar.format(new Date(date))
+              : date,
+          ),
+          decisionButton(
+            {
+              onClick: () => choose(sha),
+              'aria-label': tr('审查提交 {sha}', { sha: sha.slice(0, 10) }),
+            },
+            tr('审查提交'),
+          ),
+        ),
+      ),
+    ),
+  )
+}
+
 function FileList({
   menu,
   update,

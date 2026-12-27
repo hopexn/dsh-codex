@@ -128,6 +128,32 @@ test('effort labels change without translating model, command or effort identifi
   }
 })
 
+test('task commands keep their identifiers, options and localized search labels', () => {
+  const c = client({ language: 'zh' })
+  const commands = [
+    'parallel',
+    'schedule',
+    'cross-review',
+    'review',
+    'review-new',
+  ]
+  const original = commands.map((name) => c.matchesFor('/' + name)[0])
+  for (const language of Object.keys(c.languages)) {
+    c.storePreferences({ ...c.preferences, language })
+    for (const cmd of original) {
+      const item = c.matchesFor('/' + cmd.name)[0]
+      assert.equal(item.name, cmd.name)
+      assert.equal(item.label, c.tr(cmd.label))
+      assert.equal(item.hint, c.tr(cmd.hint))
+      assert.ok(c.matchesFor('/' + item.label).some((x) => x.name === cmd.name))
+      if (cmd.name.startsWith('review')) {
+        const usage = item.hint + ' ' + item.param
+        assert.ok(usage.includes('--commit') && usage.includes('--base'), usage)
+      }
+    }
+  }
+})
+
 test('client UI keys have translations and preserve placeholders and literal input', () => {
   const { tr, translations, languages } = client({ language: 'en' })
   for (const [, key] of source.matchAll(/\btr\(\s*'([^'\n]+)'/g)) {

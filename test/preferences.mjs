@@ -51,3 +51,44 @@ test('malformed local preferences cannot select privileges', () => {
     assert.equal(p.approvals, false)
   }
 })
+
+test('project profiles keep selected task preferences without inheriting untrusted grants or credentials', () => {
+  const saved = preferences({
+    language: 'ja',
+    model: 'global',
+    access: 'read',
+    projects: {
+      '/project': {
+        model: 'local',
+        apiModel: 'api',
+        effort: 'high',
+        spending: { budget: 1000 },
+        checks: ['npm test'],
+        reworkLimit: 3,
+        access: 'full',
+        approvals: true,
+        autoHandoff: true,
+        token: 'ignored',
+        language: 'de',
+        provider: 'not-a-provider',
+      },
+      '/other': {
+        reworkLimit: 88,
+        model: 42,
+        checks: ['one', 'two', 'three', 'four'],
+      },
+    },
+  })
+  assert.equal(saved.model, 'global')
+  assert.deepEqual(JSON.parse(JSON.stringify(saved.projects)), {
+    '/project': {
+      model: 'local',
+      apiModel: 'api',
+      effort: 'high',
+      spending: { budget: 1000, inputRate: 0, outputRate: 0 },
+      checks: ['npm test'],
+      reworkLimit: 3,
+    },
+    '/other': {},
+  })
+})
