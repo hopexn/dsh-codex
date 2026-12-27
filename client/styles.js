@@ -34,6 +34,10 @@ body[data-ds-dark-theme] .dscx {
 .dscx svg:not(:where([data-cx-ui] *)) { flex:none; display:block }
 .dscx .cx-crop { white-space:nowrap; text-overflow:ellipsis; overflow:hidden; min-width:0 }
 .dscx .cx-flex { display:flex; align-items:center; min-width:0; gap:8px }
+/* Keep related actions together. Long translations can grow the row. */
+.dscx .cx-button-row { display:flex; min-width:0; max-width:100%; gap:8px }
+.dscx div.cx-button-row button { flex-shrink:1; min-width:0; white-space:normal; overflow-wrap:anywhere; text-align:center }
+.dscx .cx-button-row [data-cx-ui] button { height:auto; min-height:28px; padding-block:4px }
 /* Codex supplies the title row while it occupies DSH's main conversation. */
 [data-phase]:has([data-conversation-variant="main"] .dscx) > [data-slot="conversation.header"] > header { display:none }
 /* Web drawers reserve a separate row for the sidebar opener on global panels.
@@ -102,6 +106,9 @@ html:not([data-platform]) [data-sidebar-drawer] [data-global-panel] .dscx .cx-ba
 .dscx .cx-templates :is(section,label) { display:grid; gap:7px; min-width:0 }
 .dscx .cx-templates section { padding:14px; border:1px solid var(--line); border-radius:14px }
 .dscx .cx-templates .cx-flex { gap:6px; flex-wrap:wrap }
+.dscx .cx-templates .cx-button-row { gap:6px }
+.dscx .cx-templates .cx-button-row > button:first-child,
+.dscx .cx-templates .cx-button-row > [data-cx-ui]:first-child button { flex-shrink:0; max-width:40% }
 .dscx .cx-templates button { max-width:100%; white-space:normal; overflow-wrap:anywhere }
 .dscx .cx-templates :is(pre,textarea) { margin:0; font:inherit; white-space:pre-wrap; overflow:auto; max-height:32vh; border:1px solid var(--line); border-radius:10px; padding:10px; width:100%; color:var(--ink); background:var(--soft) }
 .dscx .cx-templates :is(input,textarea) { min-width:0; width:100% }

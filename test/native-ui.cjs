@@ -2,6 +2,7 @@
 const assert = require('node:assert/strict')
 const path = require('node:path')
 const { withDsh, original } = require('./helpers/dsh-agent.cjs')
+const { checkButtonRow } = require('./helpers/layout.cjs')
 const seen = { calls: 0 }
 const finishPlan = Promise.withResolvers()
 const commands = ['cat sum.js', 'grep -n export sum.js count.js']
@@ -259,7 +260,11 @@ async function exercise(page, project) {
   const risk = page.getByRole('dialog', { name: '启用完全访问' })
   const confirm = risk.getByRole('button', { name: '启用完全访问' })
   assert.ok(await confirm.isDisabled())
+  const desktop = page.viewportSize()
+  await page.setViewportSize({ width: 320, height: 800 })
+  await checkButtonRow(risk, '取消', '启用完全访问')
   await risk.getByText('取消', { exact: true }).click()
+  await page.setViewportSize(desktop)
   assert.equal(await by('权限').innerText(), '只读')
   await full()
   await risk.getByText('我了解关闭沙箱的风险').click()
@@ -468,6 +473,12 @@ async function exercise(page, project) {
   await by('逐行查看').click()
   await by('添加批注 · sum.js 旧 1').click()
   await by('批注内容', 'textbox').fill('测试')
+  for (const width of [320, 390]) {
+    await page.setViewportSize({ width, height: 800 })
+    await checkButtonRow(cx.locator('.cx-comment-editor'), '取消', '保存批注')
+    await shot('comment-' + width)
+  }
+  await page.setViewportSize(desktop)
   await by('保存批注').click()
   await by('1 条批注 · 1 个文件').click()
   await by('编辑批注').waitFor()

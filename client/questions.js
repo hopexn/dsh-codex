@@ -489,7 +489,7 @@ function QuestionFallback({ matched, progress, actions, pending }) {
           !review &&
             h(
               'div',
-              { className: 'cx-flex cx-decisions' },
+              { className: 'cx-button-row cx-decisions' },
               decisionButton(
                 {
                   type: 'button',
@@ -536,7 +536,7 @@ function RequestCard({ request, respond, pending }) {
         : h('pre', null, request.detail)),
     h(
       'div',
-      { className: 'cx-flex cx-decisions' },
+      { className: 'cx-button-row cx-decisions' },
       decisionButton(
         {
           type: 'button',

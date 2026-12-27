@@ -197,7 +197,7 @@ function TaskTemplates({ project, insert, prompt, schedule }) {
           ),
           h(
             'div',
-            { className: 'cx-flex' },
+            { className: 'cx-button-row' },
             action(tr('取消'), () => edit(null)),
             action(
               tr('保存'),
@@ -227,7 +227,7 @@ function TaskTemplates({ project, insert, prompt, schedule }) {
             h('pre', null, filled),
             h(
               'div',
-              { className: 'cx-flex' },
+              { className: 'cx-button-row' },
               action(tr('取消'), () => choose(null)),
               schedule &&
                 action(

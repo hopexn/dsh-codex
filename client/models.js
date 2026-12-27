@@ -603,7 +603,7 @@ function AccessMenu({
           ),
           h(
             'div',
-            { className: 'cx-flex' },
+            { className: 'cx-flex cx-button-row' },
             h('button', { onClick: () => confirm(false) }, tr('取消')),
             available &&
               h(

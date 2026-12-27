@@ -539,7 +539,7 @@ function InteractionPanel({ session, respond, submit, pending, insert }) {
             }),
             h(
               'div',
-              { className: 'cx-flex' },
+              { className: 'cx-flex cx-button-row' },
               h(
                 'button',
                 {

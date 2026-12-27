@@ -182,7 +182,7 @@ function McpPanel({ project }) {
       .dscx .cx-mcp input:focus { border-color:var(--accent) }
       .dscx .cx-mcp input:disabled { background:var(--soft) }
       .dscx .cx-mcp .cx-sheet { padding:12px 14px }
-      .dscx .cx-mcp .cx-sheet .cx-flex { justify-content:space-between }
+      .dscx .cx-mcp .cx-sheet :is(.cx-flex,.cx-button-row) { justify-content:space-between }
       .dscx .cx-mcp details { margin-top:8px }
       .dscx .cx-mcp summary { cursor:pointer; color:var(--accent) }
       .dscx .cx-mcp code { display:inline-block; margin:5px 6px 1px 0; border-radius:6px; padding:2px 6px; font-family:var(--mono); background:var(--soft); max-width:100% }
@@ -271,7 +271,7 @@ function McpPanel({ project }) {
           ),
         h(
           'div',
-          { className: 'cx-flex' },
+          { className: 'cx-button-row' },
           action(form.confirm ? tr('返回修改') : tr('取消'), () =>
             setForm(form.confirm ? { ...form, confirm: false } : null),
           ),

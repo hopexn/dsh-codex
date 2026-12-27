@@ -14,6 +14,25 @@ function openedProjects(data, recent) {
   ].filter((path) => available.has(path))
 }
 
+// Both picker slots and the older sidebar flow portal to the body. DSH
+// exposes no footer slot, so match the hidden-files toggle, spacer and
+// final pair without relying on translations or generated class names.
+const directoryFooter =
+  '[role="dialog"][aria-modal="true"] div:last-child:has(> button[aria-pressed] + span:empty + button + button:last-child)'
+const directoryPickerCss = `
+@media (max-width:640px) {
+  ${directoryFooter} {
+    display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); align-items:stretch;
+  }
+  ${directoryFooter} > button[aria-pressed] + span:empty { display:none }
+  ${directoryFooter} > button[aria-pressed]:first-child { grid-column:1 / -1 }
+  ${directoryFooter} > button {
+    min-width:0; min-height:44px; height:auto; padding:4px 6px; justify-content:center;
+    white-space:normal; overflow-wrap:anywhere; text-align:center;
+  }
+}
+`
+
 // The DSH picker keeps its directory flow mounted after its menu closes.
 function ProjectBar({
   project,

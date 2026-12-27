@@ -66,7 +66,7 @@ const interactionCss = `
   .dscx .cx-questions-head { padding-inline:14px 8px }
   .dscx .cx-question button.cx-answer { gap:7px; padding:7px }
 }
-.dscx .cx-decisions { justify-content:flex-end; margin-top:10px; flex-wrap:wrap }
+.dscx .cx-decisions { justify-content:flex-end; margin-top:10px }
 .dscx .cx-decisions > button { padding:6px 12px; border:1px solid var(--line) }
 .dscx .cx-decisions > button:last-child { color:white; background:#3166c6; border-color:transparent }
 .dscx .cx-decisions > button:last-child:enabled:hover { background:#2355b3 }

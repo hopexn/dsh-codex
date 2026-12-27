@@ -1,5 +1,6 @@
 const assert = require('node:assert/strict')
 const { withDsh } = require('./helpers/dsh-agent.cjs')
+const { checkButtonRow } = require('./helpers/layout.cjs')
 const seen = {}
 async function exercise(page) {
   const cx = page.locator('.dscx')
@@ -24,6 +25,19 @@ async function exercise(page) {
   )
   await by('加入草稿').click()
   assert.equal(await input.inputValue(), '原草稿\n检查 a $&.js 和 a $&.js')
+  await page.setViewportSize({ width: 320, height: 760 })
+  await by('Codex 设置').click()
+  await cx.locator('.cx-preferences select').first().selectOption('de')
+  await by('Zurück zu Codex').click()
+  await by('Aufgabenvorlagen').click()
+  await by('Vorlage verwenden').click()
+  await checkButtonRow(
+    cx.locator('.cx-templates'),
+    'Abbrechen',
+    'Geplante Aufgabe',
+    'Zum Entwurf hinzufügen',
+  )
+  await by('Abbrechen').click()
   assert.ok(!seen.pageError)
 }
 withDsh({

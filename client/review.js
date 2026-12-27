@@ -22,7 +22,7 @@ const diffCss = `
 .dscx .cx-patch-notice[role=alert],.dscx .cx-diff-top button.cx-confirm-patch { color:var(--red) }
 .dscx .cx-patch-confirm { padding:10px 12px; background:var(--soft); border-radius:12px }
 .dscx .cx-patch-confirm ul { padding-left:1.5em; margin:5px 0; font:1em/1.65 var(--mono); overflow:auto; max-height:min(7em,15cqh) }
-.dscx .cx-patch-confirm .cx-flex { gap:6px; justify-content:flex-end; flex-wrap:wrap }
+.dscx .cx-patch-confirm .cx-button-row { gap:6px; justify-content:flex-end }
 .dscx .cx-patch-confirm button { padding:5px 9px; font-weight:500 }
 .dscx .cx-diff-stats { display:inline-flex; flex:none; gap:7px; font:1em/1.45 var(--mono) }
 .dscx .cx-diff-stats span:first-child { color:var(--green) }
@@ -73,6 +73,7 @@ const diffCss = `
 .dscx .cx-comment-editor textarea:focus { border-color:var(--accent) }
 .dscx .cx-comment-editor .cx-flex { flex-wrap:wrap; justify-content:flex-end; gap:5px; color:var(--muted) }
 .dscx .cx-comment-editor .cx-flex span { margin-right:auto }
+.dscx .cx-comment-editor .cx-button-row { gap:5px }
 .dscx .cx-comment-editor button:last-child { background:var(--blue-bg) }
 @container cx (max-width:850px) {
   .dscx .cx-workspace:has(> .cx-diff) > .cx-main { visibility:hidden }
@@ -295,16 +296,20 @@ function CommentEditor({ comment, save, cancel, hint, disabled }) {
       'div',
       { className: 'cx-flex' },
       h('span', null, hint, comment.truncated && tr(' 片段已截短')),
-      h('button', { type: 'button', onClick: cancel }, tr('取消')),
       h(
-        'button',
-        {
-          type: 'button',
-          disabled: disabled || !text.trim(),
-          onClick: submit,
-          title: tr('保存批注 (⌘ / Ctrl + Enter)'),
-        },
-        tr('保存批注'),
+        'div',
+        { className: 'cx-button-row' },
+        h('button', { type: 'button', onClick: cancel }, tr('取消')),
+        h(
+          'button',
+          {
+            type: 'button',
+            disabled: disabled || !text.trim(),
+            onClick: submit,
+            title: tr('保存批注 (⌘ / Ctrl + Enter)'),
+          },
+          tr('保存批注'),
+        ),
       ),
     ),
   )
@@ -934,7 +939,7 @@ function DiffPanel({
             tr('此操作会修改工作区文件，保留对话和暂存区。'),
             h(
               'div',
-              { className: 'cx-flex' },
+              { className: 'cx-button-row' },
               h(
                 'button',
                 {

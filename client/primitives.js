@@ -155,8 +155,8 @@ function Confirmations({ scope }) {
   if (!question) return null
   const { description, risk, finish } = question
   const cancel = () => finish(false)
-  if (risk && ui.RiskConfirmation)
-    return h(ui.RiskConfirmation, {
+  if (risk && ui.RiskConfirmation) {
+    const modal = h(ui.RiskConfirmation, {
       description,
       open: true,
       closeLabel: tr('关闭'),
@@ -171,8 +171,19 @@ function Confirmations({ scope }) {
         if (checked) finish(true)
       },
     })
+    // DSH portals this dialog and fixes its buttons' height. Allow the
+    // translated confirmation to use two lines while this prompt is open.
+    return h(Fragment, null, h('style', null, riskButtonCss), modal)
+  }
   return h(ConfirmModal, { description, finish })
 }
+const riskButtonCss = `
+@media (max-width:480px) {
+  [role="dialog"][aria-modal="true"]:has(input[type=checkbox][data-modal-autofocus]) > div:last-child > button {
+    align-self:stretch; height:auto; min-height:44px; min-width:min-content; padding:4px 8px
+  }
+}
+`
 function ConfirmModal({ description, finish }) {
   const cancel = () => finish(false)
   return h(ui.Modal, {

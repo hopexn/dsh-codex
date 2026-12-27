@@ -5,6 +5,7 @@ const fs = require('node:fs')
 const path = require('node:path')
 const { setTimeout: wait } = require('node:timers/promises')
 const { withDsh, original } = require('./helpers/dsh-agent.cjs')
+const { checkButtonRow } = require('./helpers/layout.cjs')
 const { TEST_SCREENSHOTS } = process.env
 const updated = 'export const sum = (a, b) => a + b'
 const png = Buffer.from(
@@ -231,8 +232,28 @@ async function exercise(page, project) {
       await cx.screenshot({ path: path.join(TEST_SCREENSHOTS, name + '.png') })
   }
   const source = () => fs.readFileSync(project + '/sum.js', 'utf8').trim()
-  stage = 'attach image and submit a writable task'
+  const mobileRow = async (scope, ...labels) => {
+    const desktop = page.viewportSize()
+    await page.setViewportSize({ width: 320, height: 800 })
+    // DSH 0.1 collapses its desktop sidebar to a 56px rail after resize.
+    await page.waitForFunction(
+      () => document.querySelector('.dscx')?.clientWidth >= innerWidth - 56,
+    )
+    await checkButtonRow(scope, ...labels)
+    await page.setViewportSize(desktop)
+  }
+  stage = 'older DSH directory picker from the sidebar'
   await editor.waitFor()
+  await page.getByRole('button', { name: '添加工作区', exact: true }).click()
+  const picker = page.getByRole('dialog', {
+    name: /^选择(?:工作区目录|文件夹)$/,
+  })
+  await picker.waitFor()
+  await page.setViewportSize({ width: 402, height: 800 })
+  await checkButtonRow(picker, '取消', '打开')
+  await picker.getByRole('button', { name: '取消', exact: true }).click()
+  await page.setViewportSize({ width: 1320, height: 860 })
+  stage = 'attach image and submit a writable task'
   await button('权限').click()
   await cx.getByText('允许修改项目', { exact: true }).click()
   await button('权限').filter({ hasText: '项目可写' }).waitFor()
@@ -255,6 +276,7 @@ async function exercise(page, project) {
   await shown('排队中 · 2')
   await button('编辑第 2 条排队消息').click()
   await cx.getByRole('textbox', { name: '编辑排队消息' }).fill('第二轮消息')
+  await mobileRow(cx.locator('.cx-queue-edit'), '取消编辑', '保存队列修改')
   await button('保存队列修改').click()
   await shown('第二轮消息')
   await button('上移第 2 条排队消息').click()
@@ -303,6 +325,7 @@ async function exercise(page, project) {
   ]) {
     stage = 'confirm file change ' + action
     await button(action).click()
+    await mobileRow(cx.locator('.cx-patch-confirm'), '取消', '确认' + action)
     await button('确认' + action).click()
     await button(next).waitFor()
     check(source() === expected, 'incorrect file after ' + action)
@@ -620,6 +643,7 @@ async function exercise(page, project) {
     .first()
     .click()
   await shot('plan')
+  await mobileRow(cx.locator('.cx-decisions'), '跳过', '提交回答')
   await button('提交回答').click()
   await done('选择完成')
   check(seen.answer, 'missing answer for original tool request')
@@ -632,6 +656,7 @@ async function exercise(page, project) {
     'missing approval detail',
   )
   await shot('approval')
+  await mobileRow(cx.locator('.cx-decisions'), '拒绝', '仅允许一次')
   await button('任务总览').click()
   await shown('待审批 1')
   await page.keyboard.press('Escape')
@@ -640,7 +665,9 @@ async function exercise(page, project) {
   check(seen.decline, 'missing explicit decline result')
   stage = 'open MCP panel and side chat'
   await send('/mcp')
-  await button('添加服务').waitFor()
+  await button('添加服务').click()
+  await mobileRow(cx.locator('.cx-mcp'), '取消', '核对配置')
+  await button('取消').click()
   await button('返回 Codex').click()
   await send('/side')
   await button('返回主会话').click()

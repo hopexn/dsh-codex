@@ -2856,7 +2856,7 @@ function Page({ tools, linked, renderFactorySlot, workspaces, dock }) {
       lang: language(),
       className: 'dscx' + (prefs.showUsage ? '' : ' cx-hide-usage'),
     },
-    h('style', null, css + diffCss + interactionCss),
+    h('style', null, css + diffCss + interactionCss + directoryPickerCss),
     ui.Modal && h(Confirmations, { scope: key }),
     picking &&
       canBrowse &&
