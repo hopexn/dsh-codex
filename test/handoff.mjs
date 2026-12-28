@@ -608,3 +608,86 @@ test('replacing a task keeps its plan and reports in the session history without
   )
   assert.equal(files.read(restored.handoff.file).text, 'second plan')
 })
+
+test('handoff uses the DSH directory owner and rework keeps its session', async (t) => {
+  const { s, services, start, relay, agent } = fixture(t)
+  const created = []
+  services.workspaceRegistry = {
+    async resolveByPath(path) {
+      assert.equal(path, s.project)
+      return { id: 'same-folder', defaultEnvironmentId: 'env' }
+    },
+    list: () => assert.fail('the host decides between matching groups'),
+  }
+  services.sessionController.create = async (options) => {
+    created.push(options)
+    return { sessionId: agent.id }
+  }
+  await start()
+  Object.assign(s.handoff, { status: 'changes', notes: 'fix' })
+  await relay.start(s, { action: 'handoffRetry' }, () => true)
+  assert.deepEqual(created, [{ workspaceId: 'same-folder' }])
+})
+
+test('list-only registries match the exact physical directory across DSH versions', async (t) => {
+  for (const source of ['environment', 'path', 'unregistered']) {
+    const { s, services, start, agent } = fixture(t)
+    services.workspaceRegistry = {
+      list: () => [
+        { id: 'broken', defaultEnvironmentId: 'missing' },
+        { id: 'parent', path: join(s.project, '..') },
+        ...(source === 'unregistered'
+          ? []
+          : [
+              source === 'path'
+                ? { id: 'match', path: s.project + '/.' }
+                : { id: 'match', defaultEnvironmentId: 'here' },
+            ]),
+      ],
+      environments: {
+        mainDirectory(id) {
+          if (id !== 'here') throw Error('offline')
+          return s.project
+        },
+      },
+    }
+    services.sessionController.create = async (options) => {
+      assert.deepEqual(
+        options,
+        source === 'unregistered'
+          ? { cwd: s.project }
+          : { workspaceId: 'match' },
+      )
+      return { sessionId: agent.id }
+    }
+    await start()
+  }
+})
+
+test('a stale or failed workspace lookup must not create an ungrouped session', async (t) => {
+  const { s, services, relay } = fixture(t)
+  const body = { model: 'flash', turnId: s.messages[0].turnId }
+  let valid = true
+  let created = 0
+  services.sessionController.create = async () => {
+    created++
+  }
+  services.workspaceRegistry = {
+    async resolveByPath() {
+      throw Error('offline')
+    },
+  }
+  await assert.rejects(
+    relay.start(s, body, () => valid),
+    /offline/,
+  )
+  services.workspaceRegistry.resolveByPath = async () => {
+    valid = false
+    return { id: 'group' }
+  }
+  await assert.rejects(
+    relay.start(s, body, () => valid),
+    /会话已变化/,
+  )
+  assert.equal(created, 0)
+})

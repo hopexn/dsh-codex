@@ -320,6 +320,33 @@ async function exercise(page, project, _url, cli) {
       const state = await (await fetch('api/codex?id=' + list[0].id)).json()
       return state.list[0].threadId
     })
+  async function checkWorkspace() {
+    const sessionId = await page.evaluate(async () => {
+      const { list } = await (await fetch('api/codex')).json()
+      const state = await (await fetch('api/codex?id=' + list[0].id)).json()
+      return state.list[0].handoff.sessionId
+    })
+    const { tables } = JSON.parse(
+      require('node:fs').readFileSync(
+        cli.env.DSH_HOME + '/storages/workspace.json',
+        'utf8',
+      ),
+    )
+    const owners = Object.values(tables.workspaces).filter((w) =>
+      w.sessionIds.includes(sessionId),
+    )
+    assert.equal(
+      owners.length,
+      1,
+      'the execution session must belong to a DSH workspace',
+    )
+    const [owner] = owners
+    assert.equal(
+      owner.path ??
+        tables.environments[owner.defaultEnvironmentId].resources[0].path,
+      project,
+    )
+  }
   let original
   const cx = page.locator('.dscx')
   const btn = (name) => cx.getByRole('button', { name, exact: true }).first()
@@ -530,6 +557,7 @@ async function exercise(page, project, _url, cli) {
         .waitFor({ timeout: 25000 })
       assert.equal(seen.cx, review ? (original ? 5 : 4) : 1)
       assert.ok(seen.brief)
+      await checkWorkspace()
       const summary = cx.locator('details.cx-brief summary')
       await summary.waitFor()
       assert.equal(await summary.evaluate((e) => e.parentElement.open), false)
@@ -909,6 +937,7 @@ async function exercise(page, project, _url, cli) {
     await btn('交给 DSH…').click()
     await confirm()
     await btn('让 Codex 验收').waitFor()
+    await checkWorkspace()
     assert.match(
       require('node:fs').readFileSync(project + '/sum.js', 'utf8'),
       /a \+ b/,
