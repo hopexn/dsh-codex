@@ -305,22 +305,19 @@ test('a blocked DSH report requires a user decision even with a change verdict',
   await assert.rejects(relay.start(s, { action: 'handoffRetry' }, () => true))
 })
 
-test('direct tasks need an internal dispatch, retain only the native link after restart', async (t) => {
+test('delegation without review still requires a current Codex plan', async (t) => {
   const { s, relay, calls, event, agent } = fixture(t)
-  delete s.thread
-  Object.assign(s, {
-    id: 'direct-session',
-    title: 'DSH · sample',
-    directOnly: true,
-    messages: [],
-  })
-  const direct = { turnId: 'direct-turn', text: 'private-task', review: false }
-  const body = { model: 'flash', ...direct }
-  await assert.rejects(relay.start(s, body, () => true))
+  s.id = 'direct-session'
+  s.title = 'DSH · sample'
+  const plan = s.messages.pop()
+  const body = { model: 'flash', turnId: plan.turnId, text: 'raw-request' }
+  await assert.rejects(relay.start(s, body, () => true, false))
+  plan.text = 'private-task'
+  s.messages.push(plan)
   s.write = false
-  await assert.rejects(relay.start(s, body, () => true, direct))
+  await assert.rejects(relay.start(s, body, () => true, false))
   s.write = true
-  await relay.start(s, body, () => true, direct)
+  await relay.start(s, body, () => true, false)
   assert.equal(calls.length, 1)
   assert.match(calls[0].content[0].text, /private-task/)
   assert.doesNotMatch(calls[0].content[0].text, /验收由外部/)
@@ -344,8 +341,7 @@ test('direct tasks need an internal dispatch, retain only the native link after 
   const restored = new Map()
   historyIndex(path, restored)
   const row = restored.get(s.id)
-  assert.equal(row.thread, undefined)
-  assert.equal(row.directOnly, true)
+  assert.equal(row.thread, s.thread)
   assert.equal(row.handoff.sessionId, agent.id)
   assert.equal(row.handoff.status, 'delivered')
   assert.equal(row.auto, undefined)

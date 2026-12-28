@@ -8,7 +8,7 @@ const commandSections = {
       '持续目标与 token 预算',
       '[--budget 8000] 目标 / budget / pause / clear',
     ],
-    ['dsh', '交给 DSH', 'agents', '直接交给 DSH 执行', '[--review] 任务'],
+    ['dsh', '交给 DSH', 'agents', 'Codex 整理任务后交给 DSH 执行', '[--review] 任务'],
     ['plan', '计划', 'plan', '开启或退出计划模式', '任务'],
   ],
   指令: [

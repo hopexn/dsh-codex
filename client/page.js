@@ -892,10 +892,9 @@ function Page({ tools, linked, renderFactorySlot, workspaces, dock }) {
         const flag = /^--review(?:\s|$)/
         if (arg.startsWith('--') && !flag.test(arg))
           throw Error(tr('用法：/dsh [--review] 任务'))
-        const review = flag.test(arg) || !!draft.directReview
         const text = arg.replace(flag, '').trim()
-        if (text) return sendDirect(text, review)
-        patch({ prompt: '', direct: true, directReview: review, plan: false })
+        if (text) return sendDirect(text, true)
+        patch({ prompt: '', direct: true, directReview: true, plan: false })
         editor.current?.focus()
         return
       }

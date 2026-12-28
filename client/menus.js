@@ -85,7 +85,7 @@ function AddMenu({
         'agents',
         tr('交给 DSH'),
         '/dsh',
-        () => change({ direct: !direct, directReview: false, plan: false }),
+        () => change({ direct: !direct, directReview: !direct, plan: false }),
         direct,
       ),
     !legacy &&

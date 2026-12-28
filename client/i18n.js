@@ -153,7 +153,7 @@ const translations = {
   '请先等待项目任务结束': ['Wait for project tasks to finish.', 'プロジェクトのタスクが終了するまでお待ちください', 'Espera a que terminen las tareas del proyecto', 'Attendez la fin des tâches du projet', 'Warte, bis die Projektaufgaben abgeschlossen sind', 'Дождитесь завершения задач проекта', 'Aguarde o fim das tarefas do projeto'],
   '想让 DSH 做什么？': ['What should DSH do?'],
   '交给 DSH': ['Delegate to DSH'],
-  '直接交给 DSH 执行': ['Run directly in DSH'],
+  'Codex 整理任务后交给 DSH 执行': ['Have Codex prepare the task for DSH'],
   '[--review] 任务': ['[--review] task'],
   'DSH 执行': ['Run in DSH'],
   '退出 DSH 执行': ['Exit DSH mode'],

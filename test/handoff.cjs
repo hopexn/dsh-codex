@@ -4,7 +4,8 @@ const mode = process.env.TEST_HANDOFF || 'manual'
 const direct = mode.startsWith('direct')
 const screenshot =
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+ip1sAAAAASUVORK5CYII='
-const taskText = '将 sum.js 中的减法改为加法，验证 1 + 2 = 3。'
+const taskText = '按照建议执行一阶段'
+const prior = '一阶段建议：修复 sum.js，二阶段再优化。'
 const full = process.env.TEST_HANDOFF_ACCESS === 'full'
 let writer
 let beforeReviewReply
@@ -138,7 +139,11 @@ async function respond(req, res) {
               ],
             }[step]
     if (step === 1)
-      seen.plan = raw.includes('将 sum.js') && !raw.includes('请制定修复计划')
+      seen.plan =
+        raw.includes('将 sum.js') &&
+        !raw.includes('请制定修复计划') &&
+        !raw.includes(taskText) &&
+        !raw.includes('PRIVATE_CONTEXT')
     if (step === 4)
       seen.retry =
         (mode === 'checks'
@@ -191,21 +196,31 @@ async function respond(req, res) {
     res.end()
     return
   }
-  const n = ++seen.cx + (mode === 'direct' ? 5 : direct ? 1 : 0),
+  const n = ++seen.cx - (mode === 'direct' ? 1 : 0),
     id = 'resp_' + n
+  if (direct && n === 1)
+    seen.brief =
+      raw.includes(taskText) &&
+      raw.includes('已有思路') &&
+      raw.includes('验收标准') &&
+      (mode !== 'direct' || raw.includes(prior))
   beforeReviewReply?.()
   const text =
-    mode === 'cross'
-      ? report('CODEX')
-      : mode === 'parallel' && raw.includes('互相独立、可单独测试')
-        ? '{"tasks":[{"scope":"任务甲","files":[]},{"scope":"任务乙","files":[]}],"deferred":"汇总后检查接口"}'
-        : n === 1 || (n === 5 && mode !== 'parallel')
-          ? '<proposed_plan>\n# 修复求和\n\n将 sum.js 中的减法改为加法，验证 1 + 2 = 3。\n</proposed_plan>'
-          : mode === 'parallel' || (mode === 'checks' && n === 2)
-            ? 'verified\n[PASS]'
-            : n === 2 || mode === 'limit'
-              ? '需要补充测试。\n[CHANGES]'
-              : '已验证。\n[PASS]'
+    n === 0
+      ? prior
+      : mode === 'direct-menu' && n === 2
+        ? '已验证。'
+        : mode === 'cross'
+          ? report('CODEX')
+          : mode === 'parallel' && raw.includes('互相独立、可单独测试')
+            ? '{"tasks":[{"scope":"任务甲","files":[]},{"scope":"任务乙","files":[]}],"deferred":"汇总后检查接口"}'
+            : n === 1 || (n === 5 && mode !== 'parallel')
+              ? '<proposed_plan>\n# 修复求和\n\n将 sum.js 中的减法改为加法，验证 1 + 2 = 3。\n</proposed_plan>'
+              : mode === 'parallel' || (mode === 'checks' && n === 2)
+                ? 'verified\n[PASS]'
+                : n === 2 || mode === 'limit'
+                  ? '需要补充测试。\n[CHANGES]'
+                  : '已验证。\n[PASS]'
   const item = {
     id: 'msg_' + n,
     type: 'message',
@@ -392,7 +407,14 @@ async function exercise(page, project, _url, cli) {
       await risk.getByRole('button', { name: '启用完全访问' }).click()
     } else await cx.getByText('允许修改项目', { exact: true }).click()
     if (direct) {
-      const review = mode !== 'direct'
+      const review = mode !== 'direct-menu'
+      if (mode === 'direct') {
+        await editor.fill('PRIVATE_CONTEXT 请给出建议')
+        await editor.press('Enter')
+        await cx.getByText(prior).first().waitFor()
+        original = await currentThread()
+        assert.ok(original)
+      }
       await editor.fill(taskText)
       if (!review) {
         await cx
@@ -411,9 +433,9 @@ async function exercise(page, project, _url, cli) {
         .first()
         .click()
       const check = cx.getByRole('switch', { name: 'Codex 验收' })
-      assert.equal(await check.getAttribute('aria-checked'), 'false')
-      await check.press('Space')
       assert.equal(await check.getAttribute('aria-checked'), 'true')
+      await check.press('Space')
+      assert.equal(await check.getAttribute('aria-checked'), 'false')
       if (mode === 'direct-menu') {
         await page.emulateMedia({
           colorScheme: 'dark',
@@ -434,7 +456,9 @@ async function exercise(page, project, _url, cli) {
       } else {
         await btn('退出 DSH 执行').click()
         assert.equal(await editor.inputValue(), taskText)
-        await editor.fill('/dsh ' + (review ? '--review ' : '') + taskText)
+        await editor.fill(
+          '/dsh ' + (mode === 'direct-review' ? '--review ' : '') + taskText,
+        )
       }
       const draftText = await editor.inputValue()
       await editor.dispatchEvent('keydown', {
@@ -449,7 +473,9 @@ async function exercise(page, project, _url, cli) {
         .getByText(review ? /自动接力完成/ : /DSH 执行完成/)
         .first()
         .waitFor({ timeout: 25000 })
-      assert.equal(seen.cx, review ? 3 : 0)
+      assert.equal(seen.cx, review ? (original ? 5 : 4) : 1)
+      assert.ok(seen.brief)
+      if (original) assert.equal(await currentThread(), original)
       assert.equal(seen.dsh, review ? 5 : 3)
       assert.ok(seen.plan)
       assert.match(
@@ -462,7 +488,7 @@ async function exercise(page, project, _url, cli) {
       else {
         assert.ok(seen.image)
         assert.equal(await btn('预览第 1 张图片').count(), 0)
-        assert.equal(await currentThread(), undefined)
+        assert.ok(await currentThread())
         await cx
           .getByText(/DSH_REPORT_3/)
           .first()
@@ -506,7 +532,7 @@ async function exercise(page, project, _url, cli) {
             result.content.includes(taskText) &&
               !result.content.includes(screenshot),
           )
-          assert.equal(seen.cx, 0)
+          assert.equal(seen.cx, 1)
           assert.equal(seen.dsh, 3)
           return
         }
