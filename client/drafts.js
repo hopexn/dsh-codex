@@ -51,6 +51,8 @@ function portableDrafts(value) {
       previous: text(d.previous),
       editTurn: text(d.editTurn) || undefined,
       plan: d.plan === true,
+      ...(d.skipDsh === true && { skipDsh: true }),
+      ...(typeof d.intentReview === 'boolean' && { intentReview: d.intentReview }),
       ...(d.direct &&
         !d.plan &&
         !d.editTurn && { direct: true, directReview: d.directReview === true }),

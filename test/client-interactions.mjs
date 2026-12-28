@@ -13,13 +13,14 @@ function section(start, end) {
   return source.slice(from, source.indexOf(end, from))
 }
 
-const { finalPlan, handoffClosed, handoffReceipt, optionTitle, codexAnswers } = runInNewContext(
-  [
-    section('function finalPlan(', 'function Transcript('),
-    section('function optionTitle(', 'function QuestionCard('),
-    ';({finalPlan, handoffClosed, handoffReceipt, optionTitle, codexAnswers})',
-  ].join('\n'),
-)
+const { finalPlan, handoffClosed, handoffAnchors, optionTitle, codexAnswers } =
+  runInNewContext(
+    [
+      section('function finalPlan(', 'function Transcript('),
+      section('function optionTitle(', 'function QuestionCard('),
+      ';({finalPlan, handoffClosed, handoffAnchors, optionTitle, codexAnswers})',
+    ].join('\n'),
+  )
 
 test('question drafts stay scoped to their session, survive storage failure and reject stale choices', () => {
   const { questionDrafts, readAnswer } = runInNewContext(
@@ -278,9 +279,9 @@ test('closed DSH cards stay with the delegated plan across reviews and history p
   const report = { kind: 'DSH', handoffId: 'plan' }
   assert.ok(handoffClosed(row))
   assert.equal(handoffClosed({ status: 'reviewing' }), false)
-  assert.equal(handoffReceipt(row, [plan, review, next]), plan)
-  assert.equal(handoffReceipt(row, [plan, next]), plan)
-  assert.equal(handoffReceipt(row, [review, next]), review)
-  assert.equal(handoffReceipt(row, [report, next]), report)
-  assert.equal(handoffReceipt(row, [next]), undefined)
+  assert.equal(handoffAnchors([plan, review, next])(row), plan)
+  assert.equal(handoffAnchors([plan, next])(row), plan)
+  assert.equal(handoffAnchors([review, next])(row), review)
+  assert.equal(handoffAnchors([report, next])(row), report)
+  assert.equal(handoffAnchors([next])(row), undefined)
 })

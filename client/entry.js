@@ -24,6 +24,7 @@ window.__ModuleLoader__.load({
     // @include integration
     // @include cross-review
     // @include tools
+    // @include intent
     // @include handoff
     // @include conversation
     // @include sessions

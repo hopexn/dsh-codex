@@ -890,3 +890,49 @@ test(
     await desktop.close()
   },
 )
+
+test('DSH tool stages one read-only plan on its owning turn only', async (t) => {
+  const opts = fixture(
+    t,
+    `
+    const threadId='thread', turnId='turn'
+    if(method==='thread/start'){
+      assert.equal(params.dynamicTools[0].name,'delegate_to_dsh')
+      return reply({thread:{id:threadId},cwd:process.cwd(),sandbox:{type:'readOnly'},approvalPolicy:'never'})
+    }
+    if(method==='turn/start'){
+      assert.match(params.collaborationMode.settings.developer_instructions,/delegate_to_dsh/)
+      const turn={id:turnId,status:'inProgress'}
+      reply({turn})
+      send({method:'turn/started', params:{threadId,turn}})
+      const call=(id,extra={})=>send({id,method:'item/tool/call',
+        params:{threadId,turnId,tool:'delegate_to_dsh',arguments:{task:'phase one'},...extra}})
+      call(101,{turnId:'old'})
+      call(102,{threadId:'child'})
+      call(103,{arguments:{task:'phase one',write:true}})
+      call(104)
+      call(105)
+    }
+    if(id>=101 && id<=105) {
+      assert.equal(result.success,id===104)
+      if(id===105) send({method:'turn/completed',params:{threadId,turn:{id:turnId,status:'completed'}}})
+    }
+  `,
+  )
+  const calls = []
+  const result = await runTurn({
+    ...opts,
+    write: false,
+    prompt: 'test',
+    command: 'plan',
+    registerDsh: true,
+    interactive: true,
+    onEvent() {},
+    onDelegate(id, task) {
+      calls.push([id, task])
+      return true
+    },
+  }).done
+  assert.equal(result.status, 'done')
+  assert.deepEqual(calls, [['turn', 'phase one']])
+})

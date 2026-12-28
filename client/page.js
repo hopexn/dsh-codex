@@ -136,7 +136,7 @@ function Page({ tools, linked, renderFactorySlot, workspaces, dock }) {
     !['starting', 'running', 'stopping'].includes(session?.handoff?.status)
   const loading = data === empty && !error
   const unavailable = !data.projects.includes(current)
-  const { toolButtons, openSource, browser, timeline, openHandoff } =
+  const { toolButtons, openSource, browser, timeline, openHandoff, openPlan } =
     useProjectTools(
       tools,
       linked,
@@ -233,6 +233,18 @@ function Page({ tools, linked, renderFactorySlot, workspaces, dock }) {
   )
 
   const parsed = draft.editTurn ? null : prompt.match(slashPattern)
+  const intent =
+    !parsed &&
+    !draft.plan &&
+    !draft.direct &&
+    !draft.editTurn &&
+    !draft.skipDsh &&
+    !session?.cloud &&
+    !data.legacy &&
+    composerIntent(prompt, prefs.naturalDsh, session)
+  const directReview = intent
+    ? (draft.intentReview ?? intent.review)
+    : draft.directReview
   const listId = useId()
   const choices = menu?.key === 'commands' ? matchesFor(prompt) : []
   const activeIndex = Math.min(menu?.index || 0, choices.length - 1)
@@ -553,23 +565,47 @@ function Page({ tools, linked, renderFactorySlot, workspaces, dock }) {
     if (opened && currentChoice) chooseCommand(currentChoice)
     else send()
   }
-  function sendDirect(text, review) {
+  function sendDirect(text, review, natural) {
     if (!data.handoffModel || data.legacy || session?.cloud)
       return setActionError(tr('DSH 模型不可用，请刷新后重试'))
     if (!write)
       return setActionError(tr('请先选择「允许修改项目」或「完全访问」'))
     if (attachments.images.length && !data.handoffImages)
       return setActionError(tr('此 DSH 版本不支持图片委派。'))
+    if (['running', 'starting', 'stopping'].includes(session?.handoff?.status))
+      return setActionError(tr('请等待 DSH 任务结束'))
     if (busy || draft.editTurn || draft.tree || draft.plugins?.length)
       return setActionError(
         tr('请在空闲的本地会话中发送，移除插件和新建工作树选项。'),
       )
-    return submit('direct', { review: !!review }, undefined, text)
+    if (['ready', 'changes', 'reviewing'].includes(session?.handoff?.status))
+      return setActionError(tr('请先处理上一项委派的验收或返工。'))
+    return submit('direct', { review: !!review, natural }, undefined, text)
+  }
+  async function appendDsh() {
+    if (
+      !prompt.trim() ||
+      prompt.length > 4000 ||
+      attachments.images.length ||
+      draft.plugins?.length ||
+      draft.tree ||
+      draft.comments?.length
+    )
+      return setActionError(tr('追加指令仅支持 1–4000 字符的纯文本。'))
+    if (
+      await submit('handoffSteer', {
+        handoffId: session.handoff.id,
+        expectedWrite: write,
+        text: prompt,
+      })
+    )
+      patch({ prompt: '' })
   }
   function send(mode = sendMode) {
     if (draft.editTurn) return submit('edit')
     if (parsed) execute(parsed[1].toLowerCase(), parsed[2]?.trim() || '')
-    else if (draft.direct) return sendDirect(prompt, draft.directReview)
+    else if (draft.direct || intent)
+      return sendDirect(prompt, directReview, intent)
     else if (menu?.key === 'commands')
       setActionError(tr('未找到指令，输入 /help 查看可用指令。'))
     else
@@ -1442,6 +1478,10 @@ function Page({ tools, linked, renderFactorySlot, workspaces, dock }) {
           direct: false,
           directReview: false,
         }),
+        ...(values.prompt === '' && {
+          skipDsh: false,
+          intentReview: undefined,
+        }),
         ...('plan' in values && { awaitingPlan: false }),
         ...values,
       },
@@ -1723,6 +1763,29 @@ function Page({ tools, linked, renderFactorySlot, workspaces, dock }) {
         runId: session?.runId,
       }
       if (action === 'direct') {
+        if (
+          value.natural &&
+          (prefs.naturalDsh === 'confirm' ||
+            value.natural.semantic ||
+            value.natural.nextPhase) &&
+          !(await confirmAction(
+            tr('按当前权限交给 DSH（{model}）执行？', {
+              model: data.handoffModel,
+            }) +
+              '\n\n' +
+              content +
+              (value.review ? checkDescription(prefs.checks) : '') +
+              (write === 'full'
+                ? '\n\n' +
+                  tr('DSH 执行会话将同步为完全访问，可修改项目外文件。')
+                : ''),
+          ))
+        )
+          return
+        if (token !== ticket.current) return
+        payload.semantic = !!value.natural?.semantic
+        if (value.natural?.continuing)
+          payload.continueDsh = value.natural.turnId
         Object.assign(payload, {
           prompt: content,
           images: attachments.images,
@@ -1954,6 +2017,11 @@ function Page({ tools, linked, renderFactorySlot, workspaces, dock }) {
         setFeedback(tr('已重命名为「{name}」。', { name: value }))
       if (action === 'fork' || action === 'edit')
         setFeedback(tr('已创建新分支，原会话保留。'))
+      if (action === 'side' && value?.copyDraft)
+        setDrafts((old) => ({
+          ...old,
+          [result.id]: { prompt, skipDsh: true },
+        }))
       if (action === 'side')
         setFeedback(tr('已开启独立只读侧聊，不影响主会话。'))
     } catch (e) {
@@ -2590,7 +2658,7 @@ function Page({ tools, linked, renderFactorySlot, workspaces, dock }) {
         },
       },
       !question && !data.legacy && attachments.element,
-      draft.direct &&
+      (draft.direct || intent) &&
         h(
           'div',
           { className: 'cx-flex cx-composer-top' },
@@ -2602,21 +2670,61 @@ function Page({ tools, linked, renderFactorySlot, workspaces, dock }) {
                 className: 'cx-plan',
                 'aria-label': tr('退出 DSH 执行'),
                 onClick: () => {
-                  patch({ direct: false, directReview: false })
+                  patch({
+                    direct: false,
+                    directReview: false,
+                    skipDsh: !!intent || !!dshIntent(prompt),
+                    intentReview: undefined,
+                  })
                   editor.current?.focus()
                 },
               },
-              h(Fragment, null, tr('DSH 执行'), icon('close', 14)),
+              h(
+                Fragment,
+                null,
+                tr(
+                  intent?.continuing
+                    ? '继续 DSH 委派'
+                    : intent?.semantic
+                      ? '识别委派意图'
+                      : 'DSH 执行',
+                ),
+                icon('close', 14),
+              ),
             ),
             h('span', { className: 'cx-mode-hint cx-crop' }, data.handoffModel),
             h(
               'span',
               { className: 'cx-flex' },
               tr('Codex 验收'),
-              toggle(tr('Codex 验收'), !!draft.directReview, (directReview) =>
-                patch({ directReview }),
+              toggle(tr('Codex 验收'), !!directReview, (directReview) =>
+                patch(
+                  intent ? { intentReview: directReview } : { directReview },
+                ),
               ),
             ),
+          ),
+        ),
+      !question &&
+        !draft.editTurn &&
+        session?.handoff?.status === 'running' &&
+        h(
+          'div',
+          { className: 'cx-flex cx-composer-top' },
+          h('small', null, tr('DSH 执行中')),
+          !session.handoff.waiting &&
+            write &&
+            session.handoff.write === write &&
+            compactButton(
+              { onClick: appendDsh, disabled: pending || !prompt.trim() },
+              tr('追加给 DSH'),
+            ),
+          compactButton(
+            {
+              onClick: () => submit('side', { copyDraft: true }),
+              disabled: pending || !!attachments.images.length,
+            },
+            tr('打开 Codex 只读侧聊'),
           ),
         ),
       (draft.plan || (!question && followUp)) &&
@@ -3030,6 +3138,18 @@ function Page({ tools, linked, renderFactorySlot, workspaces, dock }) {
                                   return true
                                 }
                               : undefined,
+                          archivedExecution:
+                            !located &&
+                            !finding &&
+                            ((card) =>
+                              h(Handoff, {
+                                key: card.id,
+                                archived: card,
+                                session,
+                                pending,
+                                openPlan,
+                                open: openHandoff,
+                              })),
                           execution:
                             !located &&
                             !finding &&
@@ -3042,7 +3162,20 @@ function Page({ tools, linked, renderFactorySlot, workspaces, dock }) {
                               busy,
                               pending,
                               key: session.id + session.handoff?.sessionId,
+                              openPlan,
                               open: openHandoff,
+                              revise: () => {
+                                patch({
+                                  plan: true,
+                                  assignFirst: true,
+                                  prompt:
+                                    prompt ||
+                                    tr(
+                                      '请根据上次委派的计划、执行报告和验收意见调整方案。',
+                                    ),
+                                })
+                                editor.current?.focus()
+                              },
                               recoveryChecks:
                                 session.relation === 'parallel' &&
                                 session.handoff?.turnId === session.parentTurnId

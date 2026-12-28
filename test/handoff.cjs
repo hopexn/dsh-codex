@@ -243,8 +243,44 @@ async function respond(req, res) {
     res.end()
     return
   }
+  if (mode === 'direct-semantic' && !seen.tool) {
+    seen.tool = true
+    const call = {
+      type: 'function_call',
+      name: 'delegate_to_dsh',
+      id: 'fc_dsh',
+      call_id: 'stage',
+      arguments: JSON.stringify({ task: taskText }),
+    }
+    event('response.created', { response: { id: 'intent' } })
+    event('response.output_item.added', { item: { ...call, arguments: '' } })
+    event('response.output_item.done', { item: call })
+    event('response.completed', {
+      response: { id: 'intent', status: 'completed', output: [] },
+    })
+    return res.end()
+  }
+  if (mode === 'direct-clarify' && !seen.asked) {
+    seen.asked = true
+    event('response.created', { response: { id: 'clarify' } })
+    event('response.output_item.done', {
+      item: {
+        type: 'message',
+        id: 'msg_q',
+        role: 'assistant',
+        phase: 'final_answer',
+        content: [{ type: 'output_text', text: '只修改加法吗？' }],
+      },
+    })
+    event('response.completed', {
+      response: { id: 'clarify', status: 'completed', output: [] },
+    })
+    return res.end()
+  }
   const n = ++seen.cx - (priorTurn ? 1 : 0),
     id = 'resp_' + n
+  if (mode === 'direct-semantic' && n === 1)
+    seen.staged = raw.includes('Request staged')
   if (direct && n === 1)
     seen.brief =
       raw.includes(taskText) &&
@@ -265,7 +301,11 @@ async function respond(req, res) {
           : mode === 'parallel' && raw.includes('互相独立、可单独测试')
             ? '{"tasks":[{"scope":"任务甲","files":[]},{"scope":"任务乙","files":[]}],"deferred":"汇总后检查接口"}'
             : n === 1 || (n === 5 && mode !== 'parallel')
-              ? '<proposed_plan>\n# 修复求和\n\n将 sum.js 中的减法改为加法，验证 1 + 2 = 3。\n</proposed_plan>'
+              ? '<proposed_plan>\n# 修复求和\n\n将 sum.js 中的减法改为加法，验证 1 + 2 = 3。\n' +
+                (mode === 'direct-image-plan'
+                  ? '![example](https://example.invalid/plan.png)\n'
+                  : '') +
+                '</proposed_plan>'
               : mode === 'parallel' || (mode === 'checks' && n === 2)
                 ? 'verified\n[PASS]'
                 : n === 2 || mode === 'limit'
@@ -284,7 +324,9 @@ async function respond(req, res) {
         (raw.includes('node check.mjs') && raw.includes('MODULE_NOT_FOUND'))) &&
       (!direct || raw.includes(taskText)) &&
       raw.includes('DSH_REPORT_3') &&
-      raw.includes('只读验收')
+      raw.includes('只读验收') &&
+      raw.includes('<plan>') &&
+      raw.includes('将 sum.js')
   if (n === 3 && mode !== 'parallel') {
     seen.second = raw.includes('DSH_REPORT_5')
     const call = {
@@ -351,6 +393,36 @@ async function exercise(page, project, _url, cli) {
   const cx = page.locator('.dscx')
   const btn = (name) => cx.getByRole('button', { name, exact: true }).first()
   const editor = cx.getByRole('textbox', { name: '任务', exact: true })
+  async function previewPlan(container) {
+    const draft = await editor.inputValue()
+    await container
+      .getByRole('button', { name: 'plan.md', exact: true })
+      .press('Enter')
+    if (mode === 'direct-image-plan') {
+      await cx
+        .locator('pre[aria-label="plan.md"]')
+        .filter({ hasText: '![example]' })
+        .waitFor()
+      assert.equal(await page.locator('[data-plan-preview]').count(), 0)
+      return
+    }
+    const preview = page.locator(
+      '[data-plan-preview^="dsh-resource://plan-review/"]',
+    )
+    await preview.getByText('修复求和', { exact: true }).first().waitFor()
+    await preview
+      .getByText(/将 sum.js/)
+      .first()
+      .waitFor()
+    assert.equal(await cx.locator('pre[aria-label="plan.md"]').count(), 0)
+    assert.equal(await editor.inputValue(), draft)
+    if (page.viewportSize().width < 768)
+      await page
+        .locator('[data-rightbar-col] [data-sidebar-right-toggle]')
+        .click()
+    await btn('返回独立 Codex 面板').click()
+    assert.equal(await editor.inputValue(), draft)
+  }
 
   page.setDefaultTimeout(12000)
   try {
@@ -430,6 +502,11 @@ async function exercise(page, project, _url, cli) {
       const toggle = cx.getByRole('switch', { name: '自动接力', exact: true })
       const limit = cx.getByLabel('最大返工次数', { exact: true })
       assert.equal(await limit.inputValue(), '2')
+      if (mode === 'direct-confirm') {
+        const recognition = cx.getByLabel('自然语言委派', { exact: true })
+        assert.equal(await recognition.inputValue(), 'smart')
+        await recognition.selectOption('confirm')
+      }
       if (mode === 'checks') {
         await cx.getByRole('switch', { name: '自定义当前项目' }).press('Space')
         const invalid = cx.getByLabel('验收命令 2')
@@ -542,6 +619,28 @@ async function exercise(page, project, _url, cli) {
           '/dsh ' + (mode === 'direct-review' ? '--review ' : '') + taskText,
         )
       }
+      if (
+        [
+          'direct-natural',
+          'direct-semantic',
+          'direct-fallback',
+          'direct-confirm',
+        ].includes(mode)
+      ) {
+        await editor.fill('不要交给 DSH，你自己做')
+        assert.equal(await check.count(), 0)
+        const text = ['direct-natural', 'direct-confirm'].includes(mode)
+          ? '将任务委派给dsh，' + taskText
+          : '这个任务请 DSH 接手，' + taskText
+        await editor.fill(text)
+        await check.waitFor()
+        await btn('退出 DSH 执行').click()
+        assert.equal(await check.count(), 0)
+        assert.equal(await editor.inputValue(), text)
+        await editor.fill('')
+        await editor.fill(text)
+        await check.waitFor()
+      }
       const draftText = await editor.inputValue()
       await editor.dispatchEvent('keydown', {
         key: 'Enter',
@@ -551,12 +650,45 @@ async function exercise(page, project, _url, cli) {
       assert.equal(await editor.inputValue(), draftText)
       assert.equal(seen.dsh, 0)
       await editor.press('Enter')
+      if (mode === 'direct-confirm') {
+        await page
+          .getByRole('button', { name: '取消', exact: true })
+          .last()
+          .click()
+        assert.equal(await editor.inputValue(), draftText)
+        assert.equal(seen.dsh + seen.cx, 0)
+        await editor.press('Enter')
+      }
+      if (
+        ['direct-semantic', 'direct-fallback', 'direct-confirm'].includes(mode)
+      )
+        await page
+          .getByRole('button', { name: '确认', exact: true })
+          .last()
+          .click()
+      if (mode === 'direct-fallback') {
+        await cx
+          .getByText(/未自动派发/)
+          .first()
+          .waitFor()
+        await btn('交给 DSH…').waitFor()
+        assert.equal(seen.dsh, 0)
+        return
+      }
+      if (mode === 'direct-clarify') {
+        await cx.getByText('只修改加法吗？').first().waitFor()
+        assert.equal(seen.dsh, 0)
+        await cx.getByText('继续 DSH 委派').first().waitFor()
+        await editor.fill('只修改加法')
+        await editor.press('Enter')
+      }
       await cx
         .getByText(review ? /自动接力完成/ : /DSH 执行完成/)
         .first()
         .waitFor({ timeout: 25000 })
       assert.equal(seen.cx, review ? (original ? 5 : 4) : 1)
       assert.ok(seen.brief)
+      if (mode === 'direct-semantic') assert.ok(seen.staged)
       await checkWorkspace()
       const summary = cx.locator('details.cx-brief summary')
       await summary.waitFor()
@@ -564,12 +696,10 @@ async function exercise(page, project, _url, cli) {
       await summary.press('Enter')
       assert.equal(await summary.evaluate((e) => e.parentElement.open), true)
       await summary.press('Space')
+      assert.equal(await cx.locator('.cx-handoff-files').count(), 0)
+      await btn('展开委派记录').press('Enter')
       await cx.getByText('计划与验收文件', { exact: true }).press('Enter')
-      await btn('plan.md').press('Enter')
-      await cx
-        .locator('pre[aria-label="plan.md"]')
-        .filter({ hasText: '修复求和' })
-        .waitFor()
+      await previewPlan(cx)
       await btn('report-01.md').click()
       await cx
         .locator('pre[aria-label="report-01.md"]')
@@ -695,7 +825,7 @@ async function exercise(page, project, _url, cli) {
     await editor.press('Enter')
     if (mode === 'reuse') {
       await btn('按计划执行').waitFor()
-      await editor.fill('/dsh 按计划执行')
+      await editor.fill('将任务委派给 DSH')
       await editor.press('Enter')
       await cx
         .getByText(/自动接力完成/)
@@ -781,6 +911,7 @@ async function exercise(page, project, _url, cli) {
       await cx.getByText(new RegExp(label)).waitFor({ timeout: 25000 })
       assert.equal(await editor.inputValue(), '保留草稿')
       if (mode === 'checks') {
+        await btn('展开委派记录').press('Enter')
         await cx
           .getByText('node check.mjs · 退出码 0', { exact: true })
           .waitFor()
@@ -814,6 +945,29 @@ async function exercise(page, project, _url, cli) {
       assert.ok(seen.plan && seen.review)
       if (mode !== 'zero') assert.ok(seen.retry && seen.second && seen.checked)
       if (!passed) await btn('退回 DSH 修复').waitFor()
+      if (mode === 'zero') {
+        await btn('再返工并验收一次').click()
+        await page
+          .getByRole('button', { name: '确认', exact: true })
+          .last()
+          .click()
+        await cx
+          .getByText(/自动接力完成/)
+          .first()
+          .waitFor({ timeout: 20000 })
+        assert.equal(seen.cx, 4)
+        assert.equal(seen.dsh, 5)
+      }
+      if (mode === 'limit') {
+        await btn('修改方案').click()
+        await page
+          .getByRole('button', { name: '确认', exact: true })
+          .last()
+          .click()
+        await cx.getByText('DSH 委派已结束', { exact: true }).waitFor()
+        assert.equal(await editor.inputValue(), '保留草稿')
+        await cx.getByText('计划模式', { exact: true }).first().waitFor()
+      }
       if (process.env.TEST_SCREENSHOTS)
         await page.screenshot({
           path: process.env.TEST_SCREENSHOTS + '/' + mode + '.png',
@@ -938,6 +1092,25 @@ async function exercise(page, project, _url, cli) {
     await btn('交给 DSH…').click()
     await confirm()
     await btn('让 Codex 验收').waitFor()
+    if (process.env.TEST_RECOVER) {
+      page = await cli.restart()
+      await page
+        .getByRole('button', { name: 'Codex', exact: true })
+        .first()
+        .click()
+      const pane = page.locator('.dscx')
+      await pane.getByText('请制定修复计划', { exact: true }).first().click()
+      await pane.getByRole('button', { name: '恢复并验收' }).click()
+      await page
+        .getByRole('button', { name: '确认', exact: true })
+        .last()
+        .click()
+      await pane.getByText('Codex 要求修改', { exact: true }).waitFor()
+      assert.equal(seen.cx, 2)
+      assert.equal(seen.dsh, 3)
+      assert.ok(seen.review)
+      return
+    }
     await checkWorkspace()
     assert.match(
       require('node:fs').readFileSync(project + '/sum.js', 'utf8'),
@@ -986,6 +1159,35 @@ async function exercise(page, project, _url, cli) {
       .getByText(/检查边界条件/)
       .first()
       .waitFor()
+    assert.equal(await card.count(), 2)
+    const old = card.first()
+    await old.getByText('Codex 验收通过', { exact: true }).waitFor()
+    assert.equal(await old.getByRole('button', { name: '停止任务' }).count(), 0)
+    await editor.fill('预览时保留草稿')
+    await previewPlan(old)
+    await old.getByRole('button', { name: '展开委派记录' }).press('Enter')
+    await old.getByText('计划与验收文件', { exact: true }).press('Enter')
+    await old.getByRole('button', { name: 'review-02.md' }).press('Enter')
+    await old.locator('pre').filter({ hasText: '[PASS]' }).waitFor()
+    await old.getByText('计划与验收文件', { exact: true }).press('Space')
+    if (process.env.TEST_SIDE_DSH) {
+      await editor.fill('只读讨论测试范围')
+      await btn('打开 Codex 只读侧聊').click()
+      await cx
+        .getByText(/已开启独立只读侧聊/)
+        .first()
+        .waitFor()
+      assert.equal(await editor.inputValue(), '只读讨论测试范围')
+      assert.equal(seen.cx, 5)
+      return
+    }
+    await editor.fill('保留追加内容')
+    await btn('追加给 DSH').press('Enter')
+    await page.waitForFunction(
+      () =>
+        document.querySelector('.dscx textarea[aria-label="任务"]')?.value ===
+        '',
+    )
     const extra = cx.getByLabel('给 DSH 追加指令')
     await extra.fill('补充边界测试')
     await btn('追加指令').press('Enter')
@@ -1009,8 +1211,22 @@ async function exercise(page, project, _url, cli) {
       })
     await btn('停止任务').last().click()
     await confirm()
-    await cx.getByText('DSH 已停止', { exact: true }).waitFor()
-    await cx.getByText('计划与验收文件', { exact: true }).press('Enter')
+    await card.last().getByText('DSH 已停止', { exact: true }).waitFor()
+    assert.ok(
+      await card.evaluateAll(([first, second]) => {
+        const next = [...document.querySelectorAll('.dscx .cx-ask')].at(-1)
+        return (
+          first.compareDocumentPosition(next) &
+            Node.DOCUMENT_POSITION_FOLLOWING &&
+          next.compareDocumentPosition(second) &
+            Node.DOCUMENT_POSITION_FOLLOWING
+        )
+      }),
+    )
+    await card
+      .last()
+      .getByText('计划与验收文件', { exact: true })
+      .press('Enter')
     await cx.getByText('历史委派', { exact: true }).press('Enter')
     await btn('清理此记录').press('Enter')
     await confirm()
@@ -1018,7 +1234,28 @@ async function exercise(page, project, _url, cli) {
     assert.equal(require('node:fs').existsSync(seen.reviewPath), false)
     assert.equal(await editor.inputValue(), '保留中文草稿')
     assert.equal(seen.cx, 5)
+    assert.equal(await card.count(), 2)
+    assert.equal(await old.locator('.cx-handoff-files').count(), 0)
     assert.equal(seen.pageError, undefined)
+    if (process.env.TEST_RESTART) {
+      page = await cli.restart()
+      await page
+        .getByRole('button', { name: 'Codex', exact: true })
+        .first()
+        .click()
+      await page
+        .locator('.dscx')
+        .getByText('请制定修复计划', { exact: true })
+        .first()
+        .click()
+      const restored = page.locator('.dscx section[aria-label="DSH 执行任务"]')
+      await restored.last().getByText('DSH 已停止', { exact: true }).waitFor()
+      assert.equal(await restored.count(), 2)
+      await restored
+        .first()
+        .getByText('Codex 验收通过', { exact: true })
+        .waitFor()
+    }
   } catch (e) {
     console.log((await page.locator('body').innerText()).slice(-550))
     throw e

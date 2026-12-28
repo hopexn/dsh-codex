@@ -124,3 +124,21 @@ test('budget cancellation allows one assessment and never launches another write
   assert.equal(s.auto.reason, 'blocked')
   assert.deepEqual(calls, ['handoffStart', 'verify'])
 })
+
+test('one extra retry requires an exhausted matching receipt and cannot loop', async () => {
+  const { s, flow, plan, send, calls } = fixture(0)
+  await plan()
+  await send('ready')
+  await send('changes')
+  Object.assign(s.handoff, { write: true, notes: 'fix' })
+  assert.equal(s.auto.phase, 'limit')
+  s.write = 'full'
+  assert.throws(() => flow.retryOnce(s))
+  s.write = true
+  await flow.retryOnce(s)
+  assert.throws(() => flow.retryOnce(s))
+  await send('ready')
+  await send('changes')
+  assert.equal(s.auto.phase, 'limit')
+  assert.deepEqual(calls, ['handoffStart', 'verify', 'handoffRetry', 'verify'])
+})

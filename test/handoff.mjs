@@ -158,6 +158,7 @@ test('DSH receives separate execution and rework instructions in the same sessio
   Object.assign(s.handoff, { status: 'changes', notes })
   await relay.start(s, { action: 'handoffRetry' }, () => true)
   assert.equal(calls[1].sessionId, calls[0].sessionId)
+  assert.equal(s.handoffCards, undefined)
   const retry = calls[1].content[0].text
   assert.ok(!retry.includes(notes))
   const path = JSON.parse(retry.match(/返工文件：(.+)/)[1])
@@ -200,6 +201,7 @@ test('only final text from the correct host session and review turn can pass', a
     s.messages.push({ kind: 'Codex', text, turnId })
     relay.verify(s, (prompt) => {
       assert.ok(prompt.includes('report') && !prompt.includes('private'))
+      assert.ok(prompt.includes('<plan>\nPlan\n</plan>'))
       return { reviewTurnId: 'review', done: Promise.resolve() }
     })
     await Promise.resolve()
@@ -271,9 +273,19 @@ test('native catalog links descendants, isolates their reports and totals their 
   assert.equal(relay.owner('child'), s)
   event(child.session, {
     type: 'tool/call',
-    data: { name: 'ask_user_question', callId: 'q' },
+    data: {
+      name: 'ask_user_question',
+      callId: 'q',
+      arguments: JSON.stringify({
+        questions: [
+          { question: '选择范围' },
+          { question: 'private', isSecret: true },
+        ],
+      }),
+    },
   })
   assert.equal(s.handoff.catalog[0].waiting, 'q')
+  assert.equal(s.handoff.catalog[0].waitingSummary, '选择范围')
   event(child.session, {
     type: 'tool/result',
     data: { message: { toolCallId: 'q' } },
@@ -585,6 +597,9 @@ test('replacing a task keeps its plan and reports in the session history without
   s.title = 'archive'
   await start()
   const prior = s.handoff.file
+  const originalId = s.handoff.id
+  s.handoff.report = 'private report'
+  s.handoff.reviewTurnId = 'original-review'
   files.append(prior, 'report', 'private report')
   s.handoff.status = 'passed'
   s.messages.push({
@@ -607,6 +622,16 @@ test('replacing a task keeps its plan and reports in the session history without
     'private report',
   )
   assert.equal(files.read(restored.handoff.file).text, 'second plan')
+  assert.equal(restored.handoffCards.length, 1)
+  const [card] = restored.handoffCards
+  assert.equal(card.id, originalId)
+  assert.equal(card.fileId, prior.id)
+  assert.equal(card.turnId, 'turn-first')
+  assert.equal(card.reviewTurnId, 'original-review')
+  assert.equal(card.status, 'passed')
+  assert.equal(card.sessionId, 'session-test')
+  assert.equal(card.requestId, undefined)
+  assert.equal(card.report, undefined)
 })
 
 test('handoff uses the DSH directory owner and rework keeps its session', async (t) => {
@@ -690,4 +715,46 @@ test('a stale or failed workspace lookup must not create an ungrouped session', 
     /会话已变化/,
   )
   assert.equal(created, 0)
+})
+
+test('independent runs of the same plan keep cards beyond the file index limit', async (t) => {
+  const { s, start, services, relay } = fixture(t)
+  const ids = []
+  for (let i = 0; i < 32; i++) {
+    await start()
+    ids.push(s.handoff.id)
+    s.handoff.status = 'stopped'
+  }
+  assert.equal(s.planHistory.length, 30)
+  assert.deepEqual(
+    s.handoffCards.map((card) => card.id),
+    ids.slice(0, -1),
+  )
+  assert.ok(s.handoffCards.every((card) => card.turnId === 'turn-first'))
+  const last = s.handoff
+  const cards = s.handoffCards
+  services.sessionController.prompt = async () => {
+    throw Object.assign(Error('bad image'), {
+      code: 'session/attachment-invalid',
+    })
+  }
+  await assert.rejects(
+    relay.start(s, { model: 'flash', turnId: last.turnId }, () => true, false, [
+      'data:image/png;base64,AA==',
+    ]),
+    /DSH 未接收图片/,
+  )
+  assert.equal(s.handoff, last)
+  assert.equal(s.handoffCards, cards)
+})
+
+test('closing a pending review cannot cancel a running task or relaunch it from host events', async (t) => {
+  const { s, start, relay, agent, event } = fixture(t)
+  await start()
+  assert.throws(() => relay.close(s))
+  s.handoff.status = 'changes'
+  relay.close(s)
+  event(agent.session, { type: 'turn/start', data: { turn: 2 } })
+  assert.equal(savedHandoff(s.handoff).status, 'closed')
+  assert.throws(() => relay.close(s))
 })

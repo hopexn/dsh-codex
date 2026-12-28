@@ -574,6 +574,22 @@ function Preferences({
             prefGroup(
               tr('计划接力'),
               line(
+                tr('自然语言委派'),
+                pick(
+                  tr('自然语言委派'),
+                  prefs.naturalDsh,
+                  [
+                    ['smart', tr('智能识别')],
+                    ['confirm', tr('委派前始终确认')],
+                    ['off', tr('仅使用指令和菜单')],
+                  ],
+                  (naturalDsh) => save({ naturalDsh }),
+                ),
+                tr(
+                  '明确要求交给 DSH 时按当前权限执行。发送前可关闭 DSH 标签。',
+                ),
+              ),
+              line(
                 tr('自动接力'),
                 toggle(tr('自动接力'), prefs.autoHandoff, (autoHandoff) =>
                   save({ autoHandoff }),

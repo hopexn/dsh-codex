@@ -17,6 +17,7 @@ const defaults = {
   sendOnEnter: true,
   steer: false,
   detached: false,
+  naturalDsh: 'smart',
   autoHandoff: false,
   reworkLimit: 2,
   spending: { budget: 0, inputRate: 0, outputRate: 0 },
@@ -76,6 +77,9 @@ function loadPreferences() {
       sendOnEnter: saved.sendOnEnter !== false,
       steer: saved.steer === true,
       detached: saved.detached === true,
+      naturalDsh: ['off', 'confirm'].includes(saved.naturalDsh)
+        ? saved.naturalDsh
+        : defaults.naturalDsh,
       autoHandoff: saved.autoHandoff === true,
       spending: Object.fromEntries(
         Object.keys(defaults.spending).map((key) => {

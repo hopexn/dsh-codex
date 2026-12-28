@@ -37,12 +37,18 @@ test('files have separate identities and fail closed on replacement or modificat
 
 test('reuse requires an unqualified task, no new attachments and no parallel scope', () => {
   for (const text of [
+    '将任务委派给 DSH',
+    '请把刚才的计划交给 DSH 执行',
+    '交给dsh执行，你来验收',
     '按计划执行',
     '按照之前的计划执行。',
     'Implement the plan',
   ])
     assert.ok(reusePlan({}, text, []))
   for (const text of [
+    '第一阶段交给 DSH',
+    '将第二阶段交给 DSH 执行',
+    '交给 DSH 执行，并补充测试',
     '按计划执行第二阶段',
     '按计划执行，先补测试',
     '先别执行计划',

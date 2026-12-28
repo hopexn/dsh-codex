@@ -427,28 +427,32 @@ function finalPlan(session, messages) {
 }
 
 function handoffClosed(row) {
-  return ['delivered', 'passed', 'stopped', 'failed', 'blocked'].includes(
-    row?.status,
-  )
+  return [
+    'delivered',
+    'passed',
+    'stopped',
+    'failed',
+    'blocked',
+    'closed',
+  ].includes(row?.status)
 }
 
 // Reviews can run on a temporary fork. Anchor to the delegated plan first,
 // and never append an off-page receipt to an unrelated turn.
-function handoffReceipt({ turnId, reviewTurnId }, messages) {
-  if (!turnId) return
-  return (
-    messages.findLast(
-      (m) => m.kind === 'Codex' && m.plan && m.turnId === turnId,
-    ) ||
-    messages.findLast(
-      (m) =>
-        (m.kind === 'DSH' && m.handoffId === turnId) ||
-        (reviewTurnId &&
-          m.kind === 'Codex' &&
-          !m.commentary &&
-          m.turnId === reviewTurnId),
-    )
-  )
+function handoffAnchors(messages) {
+  const plans = new Map()
+  const reports = new Map()
+  const reviews = new Map()
+  for (const m of messages) {
+    if (m.kind === 'Codex' && m.plan) plans.set(m.turnId, m)
+    if (m.kind === 'DSH') reports.set(m.handoffId, m)
+    if (m.kind === 'Codex' && !m.commentary) reviews.set(m.turnId, m)
+  }
+  return ({ turnId, reviewTurnId }) =>
+    turnId &&
+    (plans.get(turnId) ||
+      reports.get(turnId) ||
+      (reviewTurnId && reviews.get(reviewTurnId)))
 }
 
 function HistoryPictures({ session, message, active, select, attach }) {
@@ -581,6 +585,7 @@ function Transcript({
   implement,
   handoff,
   integration,
+  archivedExecution,
   execution,
   messages,
   session,
@@ -597,7 +602,22 @@ function Transcript({
   const lastReply = messages.findLast((msg) => msg.kind === 'Codex')
   const proposal = implement && finalPlan(session, messages)
   const closed = handoffClosed(session.handoff)
-  const receipt = execution && closed && handoffReceipt(session.handoff, messages)
+  const hasHandoff = !!session.handoff
+  const anchorFor = useMemo(
+    () => hasHandoff && handoffAnchors(messages),
+    [messages, hasHandoff],
+  )
+  const receipt = execution && closed && anchorFor(session.handoff)
+  const archived = new Map()
+  if (archivedExecution && anchorFor && session.handoffCards?.length) {
+    // More than one independent run can belong to the same plan.
+    for (const card of session.handoffCards) {
+      const anchor = anchorFor(card)
+      if (!anchor) continue
+      if (!archived.has(anchor)) archived.set(anchor, [])
+      archived.get(anchor).push(archivedExecution(card))
+    }
+  }
   const turns = new Map()
   let currentTurn
   for (const msg of messages) {
@@ -678,6 +698,7 @@ function Transcript({
         { key: key || i },
         h('strong', null, 'DSH'),
         h(Reply, { text, preview, matched }),
+        archived.get(message),
         message === receipt && execution,
       )
     if (kind === '你') {
@@ -785,6 +806,7 @@ function Transcript({
             tr('按计划执行'),
           ),
         message === proposal && handoff,
+        archived.get(message),
         message === receipt && execution,
       )
       return messages.length > 60 &&

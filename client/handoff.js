@@ -1,5 +1,12 @@
-function HandoffFiles({ session, action, send, canClean }) {
-  const row = session.handoff
+function HandoffFiles({
+  session,
+  row,
+  action,
+  send,
+  canClean,
+  openPlan,
+  folded,
+}) {
   const [view, setView] = useState(null)
   const query = useRef(null)
   useEffect(() => () => query.current?.abort(), [])
@@ -16,17 +23,42 @@ function HandoffFiles({ session, action, send, canClean }) {
           id: session.id,
           project: session.project,
           expectedWrite: session.write,
-          handoffId: row.id,
+          handoffId: session.handoff.id,
           fileId: file.id,
           name,
         },
         ctrl.signal,
       )
-      if (!ctrl.signal.aborted) setView({ id: file.id, name, ...result })
+      if (ctrl.signal.aborted) return
+      // Preserve the transcript's policy for Markdown image destinations.
+      const native =
+        name === 'plan.md' &&
+        openPlan &&
+        !result.text.includes('![') &&
+        (await openPlan(file.id, result.text, ctrl.signal))
+      if (!ctrl.signal.aborted)
+        setView(
+          native
+            ? { id: file.id, name, native, path: result.path }
+            : { id: file.id, name, ...result },
+        )
     } catch (err) {
       if (!ctrl.signal.aborted)
         setView({ id: file.id, name, error: tr(err.message) })
     }
+  }
+  function preview(file) {
+    if (view?.id !== file.id) return null
+    if (view.error) return h('small', { role: 'alert' }, view.error)
+    if (!view.native && view.text == null)
+      return h('small', { role: 'status' }, tr('正在处理…'))
+    return h(
+      Fragment,
+      null,
+      h('small', null, view.path),
+      !view.native &&
+        h('pre', { tabIndex: 0, 'aria-label': view.name }, view.text),
+    )
   }
   function entry(file, past) {
     return h(
@@ -57,19 +89,18 @@ function HandoffFiles({ session, action, send, canClean }) {
             ),
           ),
       ),
-      view?.id === file.id &&
-        (view.error
-          ? h('small', { role: 'alert' }, view.error)
-          : view.text
-            ? h(
-                Fragment,
-                null,
-                h('small', null, view.path),
-                h('pre', { tabIndex: 0, 'aria-label': view.name }, view.text),
-              )
-            : h('small', { role: 'status' }, tr('正在处理…'))),
+      preview(file),
     )
   }
+  if (folded)
+    return h(
+      Fragment,
+      null,
+      action('plan.md', () => open(row.file, 'plan.md')),
+      !view?.native &&
+        view &&
+        h('div', { className: 'cx-file-record' }, preview(row.file)),
+    )
   return h(
     'details',
     { className: 'cx-handoff-files' },
@@ -90,11 +121,14 @@ function HandoffFiles({ session, action, send, canClean }) {
 
 function Handoff({
   session,
+  archived,
+  revise,
   model,
   submit,
   busy,
   pending,
   open,
+  openPlan,
   start,
   prefs,
   recoveryChecks,
@@ -104,6 +138,7 @@ function Handoff({
   changes,
   workspaceDiff,
 }) {
+  const [expanded, expand] = useState(null)
   const [extra, setExtra] = useState('')
   const [split, setSplit] = useState(false)
   const [scopes, setScopes] = useState(['', ''])
@@ -136,9 +171,16 @@ function Handoff({
       if (proposalRequest.current === ctrl) suggest(false)
     }
   }
-  const row = session.handoff
+  const row = archived
+    ? {
+        ...archived,
+        file: session.handoff?.history?.find(
+          (file) => file.id === archived.fileId,
+        ),
+      }
+    : session.handoff
   const status = row?.status
-  const auto = session.auto
+  const auto = !archived && session.auto
   const active = ['starting', 'executing', 'reviewing', 'waiting'].includes(
     auto?.phase,
   )
@@ -162,6 +204,7 @@ function Handoff({
     passed: 'Codex 验收通过',
     failed: 'DSH 未完成，请查看执行详情',
     stopped: 'DSH 已停止',
+    closed: 'DSH 委派已结束',
     detached: '请在 DSH 核对执行状态',
   }
   const canWrite = session.write === true || session.write === 'full'
@@ -184,11 +227,14 @@ function Handoff({
         message += checkDescription(
           name === 'handoffRetry' ? row?.checks : prefs?.checks,
         )
+      if (name === 'handoffOnce') message += checkDescription(row.checks)
+      if (name === 'handoffRecover' && fields?.verify)
+        message += checkDescription(recoveryChecks)
       if (name === 'handoffVerify')
         message += checkDescription(row.recovered ? recoveryChecks : row.checks)
       if (
         session.write === 'full' &&
-        ['handoffStart', 'handoffRetry'].includes(name)
+        ['handoffStart', 'handoffRetry', 'handoffOnce'].includes(name)
       )
         message +=
           '\n\n' + tr('DSH 执行会话将同步为完全访问，可修改项目外文件。')
@@ -198,7 +244,8 @@ function Handoff({
       ...fields,
       spending: prefs?.spending,
       checks:
-        name === 'handoffVerify' && row.recovered
+        (name === 'handoffVerify' && row.recovered) ||
+        (name === 'handoffRecover' && fields?.verify)
           ? recoveryChecks
           : prefs?.checks,
       expectedWrite: session.write,
@@ -431,9 +478,14 @@ function Handoff({
     return (
       notice && h('div', { className: 'cx-notice', role: 'status' }, notice)
     )
-  return h(
-    'section',
-    { className: 'cx-handoff', 'aria-label': tr('DSH 执行任务') },
+  const props = { className: 'cx-handoff', 'aria-label': tr('DSH 执行任务') }
+  const details = open && action('查看执行详情', () => open(row.sessionId))
+  const compact =
+    !!archived || ['passed', 'delivered', 'closed'].includes(status)
+  const folded = compact && expanded !== row.id
+  const header = h(
+    Fragment,
+    null,
     h(
       'div',
       { className: 'cx-flex', role: 'status' },
@@ -451,6 +503,17 @@ function Handoff({
         }),
       h('strong', null, tr(row.waiting ? 'DSH 等待处理' : labels[status])),
       h('span', { className: 'cx-crop' }, row.model),
+      row.elapsedMs != null &&
+        compact &&
+        h(
+          'small',
+          null,
+          tr('委派耗时 {time}', { time: duration(row.elapsedMs) }),
+        ),
+      compact &&
+        action(folded ? '展开委派记录' : '收起委派记录', () =>
+          expand(folded ? row.id : null),
+        ),
       row.children > 0 &&
         h('small', null, tr('子智能体 {n}', { n: row.children })),
     ),
@@ -461,12 +524,16 @@ function Handoff({
         { role: 'alert' },
         tr('委派文件缺失、已变化或无法保存，已暂停执行。'),
       ),
-    (row.file || row.history?.length > 0) &&
+    !folded &&
+      (row.file || row.history?.length > 0) &&
       h(HandoffFiles, {
         session,
+        row,
+        openPlan,
         action,
         send,
         canClean:
+          !archived &&
           canWrite &&
           !active &&
           !busy &&
@@ -477,6 +544,41 @@ function Handoff({
       h('small', { role: 'alert' }, tr('DSH 任务受阻')),
     row.scope && h('small', null, row.scope),
     usage(row.usage),
+  )
+  if (folded)
+    return h(
+      'section',
+      props,
+      header,
+      auto?.phase === 'passed' &&
+        h(
+          'small',
+          null,
+          tr('自动返工 {used}/{max}', { used: auto.retries, max: auto.limit }),
+          ' · ',
+          tr('自动接力完成'),
+        ),
+      h(
+        'div',
+        { className: 'cx-flex' },
+        row.file && h(HandoffFiles, { session, row, action, openPlan, folded }),
+        details,
+        row.changeRefs?.length > 0 && action('逐轮差异', changes),
+        row.recoverable &&
+          action('恢复执行报告', () => send('handoffRecover'), false, busy),
+      ),
+    )
+  if (archived)
+    return h(
+      'section',
+      props,
+      header,
+      h('div', { className: 'cx-flex' }, details),
+    )
+  return h(
+    'section',
+    props,
+    header,
     row.checkResults?.map((check) =>
       h(
         'small',
@@ -520,6 +622,7 @@ function Handoff({
             : '请打开执行详情回答问题',
         ),
       ),
+    row.waiting && row.waitingSummary && h('div', null, row.waitingSummary),
     row.catalog?.length > 0 &&
       h(
         'details',
@@ -562,6 +665,7 @@ function Handoff({
           'span',
           { key: item.id, role: 'alert' },
           item.name + ' · ',
+          item.waitingSummary && h('small', null, item.waitingSummary),
           open && action('DSH 等待处理', () => open(item.id), true),
         ),
       ),
@@ -652,6 +756,20 @@ function Handoff({
         row.canVerifyAgain &&
         action('重新验收', verify, false, busy || !model),
       row.recoverable &&
+        status === 'detached' &&
+        (!row.direct || row.review) &&
+        action(
+          '恢复并验收',
+          () =>
+            send(
+              'handoffRecover',
+              '恢复原报告并按当前项目验收配置执行只读验收？',
+              { verify: true, confirm: true },
+            ),
+          true,
+          busy || !model,
+        ),
+      row.recoverable &&
         action('恢复执行报告', () => send('handoffRecover'), false, busy),
       !active &&
         !row.recovered &&
@@ -663,7 +781,52 @@ function Handoff({
           true,
           busy || !model || !canWrite,
         ),
-      open && action('查看执行详情', () => open(row.sessionId)),
+      status === 'changes' &&
+        auto?.phase === 'limit' &&
+        !row.recovered &&
+        action(
+          '再返工并验收一次',
+          () =>
+            send(
+              'handoffOnce',
+              '仅追加一次返工并自动验收？保持原预算和权限。',
+              { confirm: true },
+            ),
+          true,
+          busy || !model || !canWrite || row.write !== session.write,
+        ),
+      !active &&
+        ['ready', 'changes', 'blocked'].includes(status) &&
+        h(
+          Fragment,
+          null,
+          revise &&
+            action(
+              '修改方案',
+              async () => {
+                if (
+                  await send(
+                    'handoffClose',
+                    '结束本次委派并在输入框中修改方案？现有草稿会保留。',
+                    { confirm: true },
+                  )
+                )
+                  revise()
+              },
+              false,
+              busy,
+            ),
+          action(
+            '结束委派',
+            () =>
+              send('handoffClose', '结束本次委派并保留已有改动和报告？', {
+                confirm: true,
+              }),
+            false,
+            busy,
+          ),
+        ),
+      details,
       row.changeRefs?.length > 0
         ? action('逐轮差异', changes)
         : workspaceDiff && action('整个工作区差异', workspaceDiff),

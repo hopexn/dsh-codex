@@ -177,6 +177,26 @@ function nativeTools(ctx, createPortal) {
       bar.openTabFromTarget(kind, target)
       return true
     }
+    if (kind === 'plan') {
+      // DSH's temporary review resource keeps the document out of the
+      // saved sidebar layout. Each immutable plan has its own tab identity.
+      const address =
+        'dsh-resource://plan-review/' +
+        encodeURIComponent(link.id) + '/' +
+        encodeURIComponent('codex-' + source.id)
+      if (source.signal.aborted || !tabs.get(kind)?.canOpen?.(address))
+        return false
+      const title = ui.extractMarkdownPlainText?.(source.markdown, {
+        mode: 'first-line',
+      })
+      bar.openResource(address, {
+        kind,
+        params: {
+          planReview: { markdown: source.markdown, title: title || 'plan.md' },
+        },
+      })
+      return true
+    }
     if (kind === 'subagentchat') {
       if (directory(source.sessionId) !== project) throw Error()
       bar.openResource(
@@ -425,6 +445,11 @@ function useProjectTools(
   // A Codex worktree can have its own Timeline session without being
   // a separate workspace registered in the DSH project list.
   const hasWorkspace = !!tools.workspace(project) || !!linked?.owner
+  const openPlan =
+    hasWorkspace &&
+    tools.canOpenResource &&
+    tools.tabs.get('plan')?.canOpen &&
+    ((id, markdown, signal) => open('plan', { id, markdown, signal }))
   const openSource =
     hasWorkspace &&
     tools.tabs.get('text') &&
@@ -519,5 +544,5 @@ function useProjectTools(
       return open('subagentchat', { sessionId: id })
     tools.openSession(id, project)
   }
-  return { openSource, toolButtons, browser, timeline, openHandoff }
+  return { openSource, toolButtons, browser, timeline, openHandoff, openPlan }
 }
