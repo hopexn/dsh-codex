@@ -13,11 +13,11 @@ function section(start, end) {
   return source.slice(from, source.indexOf(end, from))
 }
 
-const { finalPlan, optionTitle, codexAnswers } = runInNewContext(
+const { finalPlan, handoffClosed, handoffReceipt, optionTitle, codexAnswers } = runInNewContext(
   [
     section('function finalPlan(', 'function Transcript('),
     section('function optionTitle(', 'function QuestionCard('),
-    ';({finalPlan, optionTitle, codexAnswers})',
+    ';({finalPlan, handoffClosed, handoffReceipt, optionTitle, codexAnswers})',
   ].join('\n'),
 )
 
@@ -268,4 +268,19 @@ test('desktop consumes a current top-frame shortcut once, including remapped key
   assert.deepEqual(state.activations, ['files', 'files', 'terminal'])
   state.close()
   assert.equal(state.native, undefined)
+})
+
+test('closed DSH cards stay with the delegated plan across reviews and history pages', () => {
+  const row = { turnId: 'plan', reviewTurnId: 'fork', status: 'passed' }
+  const plan = { kind: 'Codex', plan: true, turnId: 'plan' }
+  const review = { kind: 'Codex', turnId: 'fork' }
+  const next = { kind: 'Codex', plan: true, turnId: 'next' }
+  const report = { kind: 'DSH', handoffId: 'plan' }
+  assert.ok(handoffClosed(row))
+  assert.equal(handoffClosed({ status: 'reviewing' }), false)
+  assert.equal(handoffReceipt(row, [plan, review, next]), plan)
+  assert.equal(handoffReceipt(row, [plan, next]), plan)
+  assert.equal(handoffReceipt(row, [review, next]), review)
+  assert.equal(handoffReceipt(row, [report, next]), report)
+  assert.equal(handoffReceipt(row, [next]), undefined)
 })

@@ -603,8 +603,8 @@ async function exercise(page, project, _url, cli) {
         assert.equal(await btn('预览第 1 张图片').count(), 0)
         assert.ok(await currentThread())
         await cx
-          .getByText(/DSH_REPORT_3/)
-          .first()
+          .locator('.cx-reply')
+          .filter({ hasText: 'DSH_REPORT_3' })
           .waitFor()
         if (process.env.TEST_RESTART) {
           const reopened = await cli.restart()
@@ -728,6 +728,7 @@ async function exercise(page, project, _url, cli) {
           .last()
           .click()
         await cx.getByText('DSH 已停止', { exact: true }).waitFor()
+        await cx.locator('.timeline-dock').waitFor({ state: 'detached' })
         return
       }
       if (mode === 'budget') {
@@ -964,6 +965,21 @@ async function exercise(page, project, _url, cli) {
     await editor.fill('再制定一份计划')
     await editor.press('Shift+Tab')
     await editor.press('Enter')
+    await btn('交给 DSH…').waitFor()
+    const card = cx.locator('section[aria-label="DSH 执行任务"]')
+    assert.equal(await card.count(), 1)
+    assert.ok(
+      await card.evaluate((el) => {
+        const chat = el.closest('.dscx')
+        const review = chat.querySelector('.cx-verification')
+        const next = [...chat.querySelectorAll('.cx-ask')].at(-1)
+        return [review, next].every(
+          (node) =>
+            node &&
+            el.compareDocumentPosition(node) & Node.DOCUMENT_POSITION_FOLLOWING,
+        )
+      }),
+    )
     await btn('交给 DSH…').click()
     await confirm()
     await cx

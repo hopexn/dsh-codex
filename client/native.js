@@ -472,7 +472,9 @@ function useProjectTools(
     open('browser', { url })
     return true
   }
-  const ref = session?.handoff?.timeline || session?.timeline
+  const ref =
+    (!handoffClosed(session?.handoff) && session?.handoff?.timeline) ||
+    session?.timeline
   const sessionId = ref?.sessionId
   const timeline = sessionId &&
     tools.retainTimeline &&
