@@ -1,3 +1,4 @@
+import { planFiles } from '../lib/plan-files.js'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs'
@@ -41,6 +42,9 @@ function fixture(t) {
     },
   }
   const sessions = new Map([['test', s]])
+  const base = mkdtempSync(join(tmpdir(), 'plan-test-'))
+  t.after(() => rmSync(base, { recursive: true, force: true }))
+  const files = planFiles(base)
   const relay = handoffService(
     {
       get: (name) => services[name],
@@ -51,11 +55,24 @@ function fixture(t) {
     },
     sessions,
     () => {},
+    undefined,
+    files,
   )
   t.after(() => relay.dispose())
   const start = () =>
     relay.start(s, { model: 'flash', turnId: plan.turnId }, () => true)
-  return { s, policy, calls, relay, start, agent, event, services, sessions }
+  return {
+    s,
+    files,
+    policy,
+    calls,
+    relay,
+    start,
+    agent,
+    event,
+    services,
+    sessions,
+  }
 }
 
 test('handoff only admits complete, current, workspace-scoped panel plans', async (t) => {
@@ -83,7 +100,7 @@ test('handoff only admits complete, current, workspace-scoped panel plans', asyn
   await start()
   await assert.rejects(start)
   assert.equal(calls.length, 1)
-  assert.match(calls[0].content[0].text, /Plan/)
+  assert.match(calls[0].content[0].text, /plan\.md/)
 })
 
 test('sync the native preset only for the idle execution session, including rework', async (t) => {
@@ -133,7 +150,7 @@ test('DSH receives separate execution and rework instructions in the same sessio
   s.messages[0].text = '首次只修复加法，禁止委派。验收后再补类型检查。'
   await start()
   const initial = calls[0].content[0].text
-  assert.ok(initial.includes(s.messages[0].text))
+  assert.ok(!initial.includes(s.messages[0].text))
   assert.match(initial, /等待新的返工请求/)
   assert.match(initial, /不得代替或委派验收/)
   assert.doesNotMatch(initial, /可按需委派/)
@@ -142,7 +159,9 @@ test('DSH receives separate execution and rework instructions in the same sessio
   await relay.start(s, { action: 'handoffRetry' }, () => true)
   assert.equal(calls[1].sessionId, calls[0].sessionId)
   const retry = calls[1].content[0].text
-  assert.ok(retry.includes(notes))
+  assert.ok(!retry.includes(notes))
+  const path = JSON.parse(retry.match(/返工文件：(.+)/)[1])
+  assert.equal(readFileSync(path, 'utf8'), notes)
   assert.doesNotMatch(retry, /这是首次执行/)
 })
 
@@ -319,7 +338,7 @@ test('delegation without review still requires a current Codex plan', async (t) 
   s.write = true
   await relay.start(s, body, () => true, false)
   assert.equal(calls.length, 1)
-  assert.match(calls[0].content[0].text, /private-task/)
+  assert.doesNotMatch(calls[0].content[0].text, /private-task|raw-request/)
   assert.doesNotMatch(calls[0].content[0].text, /验收由外部/)
   event(agent.session, {
     type: 'assistant/message',
@@ -547,4 +566,45 @@ test('DSH file previews are restricted to known turns, scoped visible files and 
   await assert.rejects(file(0))
   summary.cwd = '/other'
   await assert.rejects(file())
+})
+
+test('missing plan prevents verification and never dispatches a retry', async (t) => {
+  const { s, files, relay, start, calls } = fixture(t)
+  await start()
+  rmSync(files.read(s.handoff.file).path)
+  Object.assign(s.handoff, { status: 'ready', report: 'report' })
+  assert.throws(() => relay.verify(s, () => assert.fail()))
+  Object.assign(s.handoff, { status: 'changes', notes: 'fix' })
+  await assert.rejects(relay.start(s, { action: 'handoffRetry' }, () => true))
+  assert.equal(calls.length, 1)
+})
+
+test('replacing a task keeps its plan and reports in the session history without saving text', async (t) => {
+  const { s, files, relay, start } = fixture(t)
+  s.id = 'history-session'
+  s.title = 'archive'
+  await start()
+  const prior = s.handoff.file
+  files.append(prior, 'report', 'private report')
+  s.handoff.status = 'passed'
+  s.messages.push({
+    kind: 'Codex',
+    turnId: 'second',
+    plan: true,
+    text: 'second plan',
+  })
+  await relay.start(s, { model: 'flash', turnId: 'second' }, () => true)
+  const dir = mkdtempSync(join(tmpdir(), 'history-test-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const path = join(dir, 'index.json')
+  historyIndex(path, new Map([[s.id, s]])).save()
+  assert.doesNotMatch(readFileSync(path, 'utf8'), /private report|second plan/)
+  const sessions = new Map()
+  historyIndex(path, sessions)
+  const restored = sessions.get(s.id)
+  assert.equal(
+    files.read(restored.planHistory[0], 'report-01.md').text,
+    'private report',
+  )
+  assert.equal(files.read(restored.handoff.file).text, 'second plan')
 })

@@ -2,6 +2,18 @@
 // Columns follow the language selector: en, ja, es, fr, de, ru, pt.
 // prettier-ignore
 const translations = {
+  '已复用上一份计划': ['Reused the previous plan'],
+  '计划与验收文件': ['Plan and review files'],
+  '历史委派': ['Past delegations'],
+  '清理此记录': ['Delete these files'],
+  '删除这次委派的计划、报告和验收文件？对话和项目文件将保留。': ['Delete the plan, reports and reviews for this delegation? Chat and project files will be kept.'],
+  '计划目录已变化，未清理': ['The plan directory changed. No files were removed.'],
+  '委派文件缺失、已变化或无法保存，已暂停执行。': ['A delegation file is missing, changed, or could not be saved. Execution paused.'],
+  '查看执行计划': ['View execution plan'],
+  '正在准备 DSH 执行计划…': ['Preparing the DSH execution plan…'],
+  '计划文件已变化，请重新规划': ['The plan file changed. Create a new plan.'],
+  '计划目录不可用': ['Plan directory unavailable'],
+  '计划文件不可用': ['Plan file unavailable'],
   '此 CLI 未声明按账号和会话筛选的能力，部分历史记录和委派结果可能无法恢复。可在 DSH 插件配置中用 executable 指定兼容的 CLI 路径。': ['This CLI does not advertise account and thread filters. Some chats and delegated results may fail to restore. Set executable in the DSH plugin configuration to the path of a compatible CLI.', 'この CLI はアカウントとスレッドによる絞り込みに対応していると明示していません。一部の履歴や委任結果を復元できない場合があります。DSH のプラグイン設定の executable に対応 CLI のパスを指定できます。', 'Esta CLI no declara filtros por cuenta y conversación. Es posible que no se recuperen algunos chats o resultados delegados. Indica la ruta de una CLI compatible en executable en la configuración del complemento de DSH.', 'Cette CLI ne déclare pas de filtres par compte et par fil. Certains historiques et résultats délégués risquent de ne pas être restaurés. Renseignez le chemin d’une CLI compatible dans executable dans la configuration du module DSH.', 'Diese CLI meldet keine Filter für Konten und Chats. Einige Chats und delegierte Ergebnisse lassen sich eventuell nicht wiederherstellen. Gib in der DSH-Plugin-Konfiguration unter executable den Pfad einer kompatiblen CLI an.', 'Эта CLI не заявляет о поддержке фильтров по аккаунту и чату. Некоторые чаты и результаты делегированных задач могут не восстановиться. Укажите путь к совместимой CLI в поле executable в конфигурации плагина DSH.', 'Esta CLI não declara filtros por conta e conversa. Talvez não seja possível restaurar algumas conversas e resultados delegados. Em executable, na configuração do plugin DSH, indique o caminho de uma CLI compatível.'],
   '当前 CLI 不支持按需读取历史图片，可在设置中检测能力。': ['This CLI cannot load historical images on demand. Check its features in Settings.', 'この CLI は履歴の画像を読み込めません。設定で対応機能を確認してください。', 'Esta CLI no permite cargar imágenes del historial bajo demanda. Comprueba las funciones en Ajustes.', 'Cette CLI ne peut pas charger les images de l’historique à la demande. Vérifiez les fonctions dans les paramètres.', 'Diese CLI kann frühere Bilder nicht bei Bedarf laden. Prüfe die Funktionen in den Einstellungen.', 'Эта версия CLI не умеет загружать изображения из истории по запросу. Проверьте возможности в настройках.', 'Esta CLI não carrega imagens do histórico sob demanda. Confira os recursos nas configurações.'],
   '上次整体验收通过': ['Last integration review passed', '前回の統合検証に合格しました', 'La última verificación conjunta se superó', 'Dernière vérification d’ensemble réussie', 'Letzte Gesamtprüfung bestanden', 'Последняя общая проверка пройдена', 'A última verificação conjunta foi aprovada'],

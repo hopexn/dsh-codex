@@ -2,6 +2,7 @@ const assert = require('node:assert/strict')
 const { withDsh } = require('./helpers/dsh-agent.cjs')
 const mode = process.env.TEST_HANDOFF || 'manual'
 const direct = mode.startsWith('direct')
+const priorTurn = mode === 'direct' || mode === 'direct-phase'
 const screenshot =
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+ip1sAAAAASUVORK5CYII='
 const taskText = '按照建议执行一阶段'
@@ -49,7 +50,47 @@ async function respond(req, res) {
   res.writeHead(200, { 'Content-Type': 'text/event-stream' })
   if (req.url === '/v1/messages') {
     // Host title generation has no tools. Keep it outside the task counter.
-    const step = data.tools ? ++seen.dsh : 0
+    const readPlan =
+      data.tools &&
+      !seen.planFile &&
+      (direct || ['auto', 'reuse'].includes(mode))
+    const readReview =
+      data.tools &&
+      seen.dsh === 3 &&
+      !seen.reviewPath &&
+      raw.includes('返工文件：')
+    const step = readPlan ? -1 : readReview ? -2 : data.tools ? ++seen.dsh : 0
+    const content = (data.messages || [])
+      .flatMap((m) =>
+        Array.isArray(m.content) ? m.content.map((b) => b.text) : [m.content],
+      )
+      .join('\n')
+    if (readReview) {
+      seen.reviewPath = JSON.parse(
+        content.match(/返工文件：(".+?review-01\.md")/)[1],
+      )
+      assert.ok(
+        !content.includes('需要补充测试') &&
+          !content.includes('以下验收命令未通过'),
+      )
+    }
+    if (mode === 'parallel' && data.tools && !raw.includes('tool_result')) {
+      const file = JSON.parse(content.match(/计划文件：(".+?plan\.md")/)[1])
+      const task = require('node:fs').readFileSync(file, 'utf8')
+      assert.ok(task.includes(raw.includes('任务甲') ? '任务甲' : '任务乙'))
+      assert.ok(!task.includes(raw.includes('任务甲') ? '任务乙' : '任务甲'))
+      ;(seen.branches ||= []).push(file)
+    }
+    if (readPlan) {
+      const file = JSON.parse(content.match(/计划文件：(".+?plan\.md")/)[1])
+      assert.ok(
+        !raw.includes('将 sum.js') &&
+          !raw.includes(taskText) &&
+          !raw.includes('PRIVATE_CONTEXT'),
+      )
+      assert.ok(content.includes('工作目录：'))
+      seen.planFile = file
+    }
     if (mode === 'cross') {
       assert.equal(data.tools, undefined)
       seen.dsh++
@@ -84,63 +125,69 @@ async function respond(req, res) {
     if (mode === 'parallel' && step === 2) hold.resolve()
     if (mode === 'catalog' && step > 2 && raw.includes('child-probe'))
       await hold.promise
-    const tool =
-      mode === 'catalog'
-        ? {
-            1: ['timeline_tree', { action: 'start', title: '检查子任务' }],
-            2: [
-              'timeline_tasks',
-              {
-                tasks: [
-                  { id: 'check', title: '检查求和函数', status: 'active' },
-                ],
-              },
-            ],
-            3: [
-              'subagent',
-              {
-                name: 'checker',
-                description: '检查求和函数',
-                prompt: 'child-probe',
-              },
-            ],
-          }[step]
-        : mode === 'parallel'
-          ? step && !raw.includes('tool_result')
-            ? [
-                'write',
-                {
-                  file_path: 'lane.txt',
-                  content: raw.includes('任务甲') ? 'A' : 'B',
-                },
-              ]
-            : null
-          : {
-              6: [
-                'todo_write',
-                { todos: [{ content: '检查边界条件', status: 'in_progress' }] },
-              ],
-              1: ['read', { file_path: 'sum.js' }],
+    const tool = readReview
+      ? ['read', { file_path: seen.reviewPath }]
+      : readPlan
+        ? ['read', { file_path: seen.planFile }]
+        : mode === 'catalog'
+          ? {
+              1: ['timeline_tree', { action: 'start', title: '检查子任务' }],
               2: [
-                'edit',
+                'timeline_tasks',
                 {
-                  file_path: 'sum.js',
-                  old_string: 'a - b',
-                  new_string: 'a + b',
+                  tasks: [
+                    { id: 'check', title: '检查求和函数', status: 'active' },
+                  ],
                 },
               ],
-              4: [
-                'write',
+              3: [
+                'subagent',
                 {
-                  file_path: 'check.mjs',
-                  content:
-                    "import {sum} from './sum.js'; if(sum(1,2)!==3)throw Error();console.log('SUM_OK')",
+                  name: 'checker',
+                  description: '检查求和函数',
+                  prompt: 'child-probe',
                 },
               ],
             }[step]
+          : mode === 'parallel'
+            ? step && !raw.includes('tool_result')
+              ? [
+                  'write',
+                  {
+                    file_path: 'lane.txt',
+                    content: raw.includes('任务甲') ? 'A' : 'B',
+                  },
+                ]
+              : null
+            : {
+                6: [
+                  'todo_write',
+                  {
+                    todos: [{ content: '检查边界条件', status: 'in_progress' }],
+                  },
+                ],
+                1: ['read', { file_path: 'sum.js' }],
+                2: [
+                  'edit',
+                  {
+                    file_path: 'sum.js',
+                    old_string: 'a - b',
+                    new_string: 'a + b',
+                  },
+                ],
+                4: [
+                  'write',
+                  {
+                    file_path: 'check.mjs',
+                    content:
+                      "import {sum} from './sum.js'; if(sum(1,2)!==3)throw Error();console.log('SUM_OK')",
+                  },
+                ],
+              }[step]
     if (step === 1)
       seen.plan =
-        raw.includes('将 sum.js') &&
+        (seen.planFile ? raw.includes('将 sum.js') : raw.includes('plan.md')) &&
+        !raw.includes('二阶段再优化') &&
         !raw.includes('请制定修复计划') &&
         !raw.includes(taskText) &&
         !raw.includes('PRIVATE_CONTEXT')
@@ -196,18 +243,21 @@ async function respond(req, res) {
     res.end()
     return
   }
-  const n = ++seen.cx - (mode === 'direct' ? 1 : 0),
+  const n = ++seen.cx - (priorTurn ? 1 : 0),
     id = 'resp_' + n
   if (direct && n === 1)
     seen.brief =
       raw.includes(taskText) &&
       raw.includes('已有思路') &&
       raw.includes('验收标准') &&
-      (mode !== 'direct' || raw.includes(prior))
+      (!priorTurn || raw.includes(prior)) &&
+      raw.includes('仅提取该阶段')
   beforeReviewReply?.()
   const text =
     n === 0
-      ? prior
+      ? mode === 'direct-phase'
+        ? '<proposed_plan>\n# 分期方案\n' + prior + '\n</proposed_plan>'
+        : prior
       : mode === 'direct-menu' && n === 2
         ? '已验证。'
         : mode === 'cross'
@@ -408,10 +458,15 @@ async function exercise(page, project, _url, cli) {
     } else await cx.getByText('允许修改项目', { exact: true }).click()
     if (direct) {
       const review = mode !== 'direct-menu'
-      if (mode === 'direct') {
+      if (priorTurn) {
         await editor.fill('PRIVATE_CONTEXT 请给出建议')
+        if (mode === 'direct-phase') {
+          await editor.press('Shift+Tab')
+          await btn('先分配任务').click()
+        }
         await editor.press('Enter')
-        await cx.getByText(prior).first().waitFor()
+        if (mode === 'direct-phase') await btn('按计划执行').waitFor()
+        else await cx.getByText(prior).first().waitFor()
         original = await currentThread()
         assert.ok(original)
       }
@@ -429,7 +484,7 @@ async function exercise(page, project, _url, cli) {
       }
       await btn('添加').click()
       await cx
-        .getByRole('button', { name: /交给 DSH/ })
+        .getByRole('button', { name: /交给 DSH(?!…)/ })
         .first()
         .click()
       const check = cx.getByRole('switch', { name: 'Codex 验收' })
@@ -475,6 +530,36 @@ async function exercise(page, project, _url, cli) {
         .waitFor({ timeout: 25000 })
       assert.equal(seen.cx, review ? (original ? 5 : 4) : 1)
       assert.ok(seen.brief)
+      const summary = cx.locator('details.cx-brief summary')
+      await summary.waitFor()
+      assert.equal(await summary.evaluate((e) => e.parentElement.open), false)
+      await summary.press('Enter')
+      assert.equal(await summary.evaluate((e) => e.parentElement.open), true)
+      await summary.press('Space')
+      await cx.getByText('计划与验收文件', { exact: true }).press('Enter')
+      await btn('plan.md').press('Enter')
+      await cx
+        .locator('pre[aria-label="plan.md"]')
+        .filter({ hasText: '修复求和' })
+        .waitFor()
+      await btn('report-01.md').click()
+      await cx
+        .locator('pre[aria-label="report-01.md"]')
+        .filter({ hasText: 'DSH_REPORT_3' })
+        .waitFor()
+      if (review) {
+        await btn('review-02.md').click()
+        await cx
+          .locator('pre[aria-label="review-02.md"]')
+          .filter({ hasText: '[PASS]' })
+          .waitFor()
+      }
+      assert.ok(
+        await cx
+          .locator('.cx-handoff-files')
+          .evaluate((el) => el.scrollWidth <= el.clientWidth + 1),
+      )
+      await cx.getByText('计划与验收文件', { exact: true }).press('Space')
       if (original) assert.equal(await currentThread(), original)
       assert.equal(seen.dsh, review ? 5 : 3)
       assert.ok(seen.plan)
@@ -501,6 +586,24 @@ async function exercise(page, project, _url, cli) {
             const url = 'api/codex?id=' + id
             const before = await (await fetch(url)).json()
             const { handoff } = before.list[0]
+            const read = async (name, fileId = handoff.file.id) =>
+              fetch(url, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                  id,
+                  project,
+                  expectedWrite: write,
+                  handoffId: handoff.id,
+                  action: 'handoffFile',
+                  fileId,
+                  name,
+                }),
+              })
+            const archived = await (await read('report-01.md')).json()
+            const plan = await (await read('plan.md')).json()
+            const invalid = await read('../sessions.json')
+            const foreign = await read('plan.md', 'other')
             const r = await fetch(url, {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
@@ -514,6 +617,11 @@ async function exercise(page, project, _url, cli) {
             })
             const after = await r.json()
             return {
+              archived: archived.text,
+              plan: plan.text,
+              invalid: invalid.ok,
+              foreign: foreign.ok,
+              folded: before.messages.some((m) => m.compactPlan),
               recoverable: handoff.recoverable,
               ok: r.ok,
               error: after.error,
@@ -521,6 +629,9 @@ async function exercise(page, project, _url, cli) {
               raw: JSON.stringify(before),
             }
           })
+          assert.equal(result.archived, 'DSH_REPORT_3')
+          assert.match(result.plan, /修复求和/)
+          assert.ok(!result.invalid && !result.foreign && result.folded)
           assert.ok(result.recoverable)
           assert.ok(
             !result.raw.includes('DSH_REPORT_3') &&
@@ -551,9 +662,22 @@ async function exercise(page, project, _url, cli) {
     }
     await editor.fill('请制定修复计划')
     await editor.press('Shift+Tab')
-    if (mode === 'parallel') await btn('先分配任务').click()
+    if (['parallel', 'reuse'].includes(mode)) await btn('先分配任务').click()
     else if (mode !== 'manual') await cx.getByText(/自动接力 · /).waitFor()
     await editor.press('Enter')
+    if (mode === 'reuse') {
+      await btn('按计划执行').waitFor()
+      await editor.fill('/dsh 按计划执行')
+      await editor.press('Enter')
+      await cx
+        .getByText(/自动接力完成/)
+        .first()
+        .waitFor({ timeout: 25000 })
+      assert.equal(seen.cx, 4)
+      assert.ok(seen.plan && seen.review && seen.retry)
+      await cx.getByText('已复用上一份计划').waitFor()
+      return
+    }
     if (!['manual', 'parallel'].includes(mode)) {
       await editor.fill('保留草稿')
       if (mode === 'catalog') {
@@ -693,6 +817,7 @@ async function exercise(page, project, _url, cli) {
         ),
       )
       assert.equal(branches.length, 2)
+      assert.equal(new Set(seen.branches).size, 2)
       const fs = require('node:fs')
       assert.equal(fs.existsSync(project + '/lane.txt'), false)
       assert.deepEqual(
@@ -840,6 +965,13 @@ async function exercise(page, project, _url, cli) {
     await btn('停止任务').last().click()
     await confirm()
     await cx.getByText('DSH 已停止', { exact: true }).waitFor()
+    await cx.getByText('计划与验收文件', { exact: true }).press('Enter')
+    await cx.getByText('历史委派', { exact: true }).press('Enter')
+    await btn('清理此记录').press('Enter')
+    await confirm()
+    await btn('清理此记录').waitFor({ state: 'detached' })
+    assert.equal(require('node:fs').existsSync(seen.reviewPath), false)
+    assert.equal(await editor.inputValue(), '保留中文草稿')
     assert.equal(seen.cx, 5)
     assert.equal(seen.pageError, undefined)
   } catch (e) {

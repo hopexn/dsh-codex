@@ -1,3 +1,93 @@
+function HandoffFiles({ session, action, send, canClean }) {
+  const row = session.handoff
+  const [view, setView] = useState(null)
+  const query = useRef(null)
+  useEffect(() => () => query.current?.abort(), [])
+  async function open(file, name) {
+    query.current?.abort()
+    const ctrl = new AbortController()
+    query.current = ctrl
+    setView({ id: file.id, name })
+    try {
+      const result = await request(
+        session.id,
+        {
+          action: 'handoffFile',
+          id: session.id,
+          project: session.project,
+          expectedWrite: session.write,
+          handoffId: row.id,
+          fileId: file.id,
+          name,
+        },
+        ctrl.signal,
+      )
+      if (!ctrl.signal.aborted) setView({ id: file.id, name, ...result })
+    } catch (err) {
+      if (!ctrl.signal.aborted)
+        setView({ id: file.id, name, error: tr(err.message) })
+    }
+  }
+  function entry(file, past) {
+    return h(
+      'section',
+      { key: file.id, className: 'cx-file-record' },
+      h('small', null, new Date(file.created).toLocaleString()),
+      h(
+        'span',
+        { className: 'cx-flex' },
+        file.names.map((name) =>
+          h(
+            Fragment,
+            { key: name },
+            action(
+              name,
+              () => open(file, name),
+              view?.id === file.id && view.name === name,
+            ),
+          ),
+        ),
+        past &&
+          canClean &&
+          action('清理此记录', () =>
+            send(
+              'handoffClean',
+              '删除这次委派的计划、报告和验收文件？对话和项目文件将保留。',
+              { fileId: file.id, confirm: true },
+            ),
+          ),
+      ),
+      view?.id === file.id &&
+        (view.error
+          ? h('small', { role: 'alert' }, view.error)
+          : view.text
+            ? h(
+                Fragment,
+                null,
+                h('small', null, view.path),
+                h('pre', { tabIndex: 0, 'aria-label': view.name }, view.text),
+              )
+            : h('small', { role: 'status' }, tr('正在处理…'))),
+    )
+  }
+  return h(
+    'details',
+    { className: 'cx-handoff-files' },
+    h('summary', null, tr('计划与验收文件')),
+    row.file && entry(row.file, false),
+    row.history?.length > 0 &&
+      h(
+        'details',
+        null,
+        h('summary', null, tr('历史委派')),
+        row.history
+          .slice()
+          .reverse()
+          .map((file) => entry(file, true)),
+      ),
+  )
+}
+
 function Handoff({
   session,
   model,
@@ -364,6 +454,24 @@ function Handoff({
       row.children > 0 &&
         h('small', null, tr('子智能体 {n}', { n: row.children })),
     ),
+    row.reused && h('small', null, tr('已复用上一份计划')),
+    row.fileError &&
+      h(
+        'small',
+        { role: 'alert' },
+        tr('委派文件缺失、已变化或无法保存，已暂停执行。'),
+      ),
+    (row.file || row.history?.length > 0) &&
+      h(HandoffFiles, {
+        session,
+        action,
+        send,
+        canClean:
+          canWrite &&
+          !active &&
+          !busy &&
+          !['starting', 'running', 'stopping', 'reviewing'].includes(status),
+      }),
     row.blocked &&
       status !== 'blocked' &&
       h('small', { role: 'alert' }, tr('DSH 任务受阻')),

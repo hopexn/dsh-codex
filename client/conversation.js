@@ -728,16 +728,34 @@ function Transcript({
       )
     }
     if (kind === 'Codex') {
+      const content = h(Reply, {
+        text,
+        preview,
+        fork,
+        matched,
+        streaming: activeStatus(session) && message === lastReply,
+      })
       const reply = h(
         Fragment,
         { key: key || i },
-        h(Reply, {
-          text,
-          preview,
-          fork,
-          matched,
-          streaming: activeStatus(session) && message === lastReply,
-        }),
+        message.compactPlan && !matched
+          ? h(
+              'details',
+              { className: 'cx-brief' },
+              h(
+                'summary',
+                null,
+                tr('查看执行计划'),
+                ' · ',
+                text
+                  .trim()
+                  .split('\n')[0]
+                  .replace(/^#+\s*/, '')
+                  .slice(0, 64),
+              ),
+              content,
+            )
+          : content,
         implement &&
           message === proposal &&
           (!execution ||
@@ -886,7 +904,9 @@ function Transcript({
             (r) => r.kind === 'question' && r.isBlocking !== false,
           )
             ? tr('待回答')
-            : tr(statuses[session.status]),
+            : session.status === 'running' && lastUser?.direct
+              ? tr('正在准备 DSH 执行计划…')
+              : tr(statuses[session.status]),
         ),
         Number.isFinite(info.used) &&
           h(

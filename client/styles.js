@@ -77,6 +77,8 @@ html:not([data-platform]) [data-sidebar-drawer] [data-global-panel] .dscx .cx-ba
 .dscx button.cx-new { background:var(--ink); border-radius:11px; padding:8px 13px; color:var(--base); margin-left:5px }
 .dscx button.cx-new:enabled:hover {background:color-mix(in srgb,var(--ink) 84%,var(--base));color:var(--base)}
 .dscx .cx-workspace {display:flex;flex:1;min-height:0;position:relative}
+.dscx .cx-brief { margin-block:12px; overflow-wrap:anywhere }
+.dscx .cx-brief summary { cursor:pointer; color:var(--sub); font-size:.94em }
 .dscx .cx-verification {margin:18px 0 10px;color:var(--sub);font-size:.93em}
 .dscx .cx-verification summary {cursor:pointer}
 .dscx .cx-verification div {white-space:pre-wrap;overflow-wrap:anywhere;padding:10px 0}
@@ -89,6 +91,9 @@ html:not([data-platform]) [data-sidebar-drawer] [data-global-panel] .dscx .cx-ba
 .dscx .cx-parallel button {max-width:100%;white-space:normal;overflow-wrap:anywhere}
 .dscx .cx-integrated { flex-wrap:wrap; gap:10px; color:var(--sub); font-variant-numeric:tabular-nums }
 .dscx .cx-handoff .cx-host-input {min-width:min(140px,100%)}
+.dscx .cx-handoff > *, .dscx .cx-file-record > * {min-width:0}
+.dscx .cx-file-record {display:grid;gap:6px;margin-block:10px;overflow-wrap:anywhere}
+.dscx .cx-file-record pre {white-space:pre-wrap;max-height:40cqh;overflow:auto;padding:10px;background:var(--soft);border-radius:8px;margin:0}
 .dscx .cx-handoff summary {cursor:pointer;color:var(--sub)}
 .dscx .cx-handoff details div {white-space:pre-wrap;overflow-wrap:anywhere;max-height:210px;overflow:auto;margin-top:8px}
 .dscx button.cx-review {padding:8px 12px;color:var(--accent);background:var(--blue-bg);margin-bottom:8px}
