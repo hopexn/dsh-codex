@@ -9,13 +9,14 @@ const source = readFileSync(
   new URL('../lib/client.js', import.meta.url),
   'utf8',
 )
-const { transcriptRows, toolSummary, commandPreview } = runInNewContext(
-  source.slice(
-    source.indexOf('const toolIcons ='),
-    source.indexOf('function ToolStep('),
-  ) + '\n({transcriptRows,toolSummary,commandPreview})',
-  { tr: (source) => source },
-)
+const { transcriptRows, visibleToolSteps, toolSummary, commandPreview } =
+  runInNewContext(
+    source.slice(
+      source.indexOf('const toolIcons ='),
+      source.indexOf('function ToolStep('),
+    ) + '\n({transcriptRows,visibleToolSteps,toolSummary,commandPreview})',
+    { tr: (source) => source },
+  )
 const message = (kind, text) => ({ kind, text })
 const call = (id, turnId = 'one') => ({
   kind: '命令',
@@ -131,6 +132,30 @@ test('live and restored CLI tools fold with progress, preserve public answers an
   }
 })
 
+test('a folded live group shows only public progress in sequence, without duplicating it on expansion', () => {
+  const start = { ...message('Codex', 'starting'), commentary: true }
+  const next = { ...message('Codex', 'checking'), commentary: true }
+  const diff = message('差异', 'patch')
+  const [group] = transcriptRows([
+    start,
+    call('a'),
+    next,
+    result('a', '执行中'),
+    call('b'),
+    diff,
+  ])
+  assert.deepEqual([...visibleToolSteps(group, false, true)], [start, next])
+  assert.equal(visibleToolSteps(group, false, false).length, 0)
+  for (const active of [true, false]) {
+    assert.deepEqual(
+      [...visibleToolSteps(group, true, active)],
+      [start, group.calls[0], next, group.calls[1]],
+    )
+  }
+  assert.equal(group.diff, diff)
+  assert.equal(group.calls.length, 2)
+})
+
 test('progress is marked during streaming and phase-less final messages remain visible', () => {
   const s = { messages: [], commandCount: 0 }
   const record = turnRecorder(s)
@@ -149,6 +174,7 @@ test('progress is marked during streaming and phase-less final messages remain v
   emit('item/agentMessage/delta', { itemId: 'c', delta: 'result' })
   const [group, answer] = transcriptRows(s.messages)
   assert.equal(group.steps.length, 2)
+  assert.deepEqual([...visibleToolSteps(group, false, true)], [s.messages[0]])
   assert.equal(answer.text, 'result')
   assert.equal(answer.turnId, 't')
   assert.equal(toolSummary(group.calls, false).label, '已搜索 1 次')

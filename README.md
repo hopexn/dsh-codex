@@ -158,7 +158,9 @@ Close the card to return to your draft and choose **Answer questions** to resume
 
 ### Inspect tool activity
 
-Replies and command output stream over server-sent events. Consecutive commands, searches, file changes, and subagent actions collapse into a summary. Click it or press Enter or Space to expand the steps. Open a command for its full text, exit code, and copyable output. Failures, interruptions, and **View turn diff** remain accessible when collapsed.
+While a turn runs, Codex progress messages stream below the tool summary even when commands and other tool calls are collapsed. When the turn ends, the messages fold into the summary unless you have expanded it.
+
+Click the summary or press Enter or Space to see progress messages and tool calls in chronological order. Open a command for its full text, exit code, and copyable output. Failures, interruptions, and **View turn diff** remain accessible when collapsed.
 
 Switch between **Raw output** and **Structured preview** for supported results from single-file `cat`, `git ls-files`, `rg --files`, and some `rg -n` or `grep -n` searches with file names and line numbers. Failed, truncated, or unrecognized output stays in terminal format.
 
@@ -489,7 +491,7 @@ Set `TEST_DSH` per suite. The `browser`, `settings`, `tool-timeline`, and `dsh-a
 | `node test/skills-login.cjs` | Skill import, browser login link and cancellation, simulated credential submission, IME and drafts. |
 | `node test/provider.cjs` | Custom API setup, model refresh, authenticated turn, CLI restoration, keyboard, IME, narrow dark layout and draft retention. |
 | `node test/cli-update.cjs` | Both settings entry points, local version detection, update confirmation and cancellation, keyboard, IME, narrow dark layout, and draft retention. Update responses are simulated and leave the installed CLI unchanged. |
-| `node test/tool-timeline.cjs` | Collapsed groups, streaming updates, keyboard expansion, command output, failures, narrow screens, and dark mode. |
+| `node test/tool-timeline.cjs` | Live progress with tools collapsed, keyboard expansion, drafts, command output, failures, narrow screens, and dark mode. Set `TEST_NATIVE=1` for the native DSH fixture. |
 | `node test/background.cjs` | Native task alerts and reclaiming the image budget after archiving a chat. |
 | `node test/templates.cjs` | Parameter substitution, draft retention, IME, and narrow dark layout. |
 | `node test/native-sidebar.cjs` | File and terminal shortcuts, native tree drag and context menu references, terminal commands, tab reuse, drafts, and returning to DSH. |

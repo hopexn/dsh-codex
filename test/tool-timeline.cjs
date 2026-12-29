@@ -3,10 +3,17 @@ const assert = require('node:assert/strict')
 const path = require('node:path')
 const { withDsh } = require('./helpers/dsh-agent.cjs')
 
+const native = process.env.TEST_NATIVE === '1'
 const seen = { count: 0 }
+const completeNote = Promise.withResolvers()
 const second = Promise.withResolvers()
 const finish = Promise.withResolvers()
+const finishNext = Promise.withResolvers()
+const start = '我会先检查工作区，再读一下求和函数。'
+const partial = '工作区没有未提交的改动，'
+const update = partial + '接下来检查 `sum.js` 里的计算逻辑。'
 const progress = '我再用一组负数输入，核对实际结果。'
+const next = '我会检查异常退出时的状态。'
 const reply =
   '问题出在 `sum.js` 的减号。传入 `2` 和 `-3` 时，实际结果是 **5**，正确结果是 **-1**。\n\n把 `a - b` 改成 `a + b`，再补一条包含负数的测试。'
 const commands = [
@@ -22,6 +29,7 @@ async function respond(req, res) {
   const n = ++seen.count
   if (n === 3) await second.promise
   if (n === 5) await finish.promise
+  if (n === 7) await finishNext.promise
   res.writeHead(200, { 'Content-Type': 'text/event-stream' })
   const emit = (type, fields) =>
     res.write(
@@ -33,7 +41,7 @@ async function respond(req, res) {
     )
   const id = 'resp_' + n
   emit('response.created', { response: { id } })
-  function say(text, phase) {
+  async function say(text, phase) {
     const item = {
       type: 'message',
       id: 'm' + n,
@@ -42,12 +50,17 @@ async function respond(req, res) {
       content: [],
     }
     emit('response.output_item.added', { item })
-    emit('response.output_text.delta', { delta: text })
+    if (n === 2) {
+      emit('response.output_text.delta', { delta: partial })
+      await completeNote.promise
+      emit('response.output_text.delta', { delta: text.slice(partial.length) })
+    } else emit('response.output_text.delta', { delta: text })
     emit('response.output_item.done', {
       item: { ...item, content: [{ type: 'output_text', text }] },
     })
   }
-  if (n === 3) say(progress, 'commentary')
+  const note = { 1: start, 2: update, 3: progress, 6: next }[n]
+  if (note) await say(note, 'commentary')
   if (n <= 4 || n === 6) {
     const item = {
       type: 'function_call',
@@ -58,7 +71,7 @@ async function respond(req, res) {
     }
     emit('response.output_item.added', { item: { ...item, arguments: '' } })
     emit('response.output_item.done', { item })
-  } else say(n === 5 ? reply : '命令返回了非零退出码。', 'final_answer')
+  } else await say(n === 5 ? reply : '命令返回了非零退出码。', 'final_answer')
   emit('response.completed', {
     response: { id, status: 'completed', output: [] },
   })
@@ -100,35 +113,59 @@ async function exercise(page) {
   await page.setViewportSize({ width: 1320, height: 860 })
   seen.stage = 'fold initial commands'
   await ask('检查一下 sum.js，为什么传入负数时结果不对？')
-  const groups = cx.locator('.cx-tools-toggle')
+  const groups = cx.locator(
+    native ? '.cx-tools [role=button][aria-expanded]' : '.cx-tools-toggle',
+  )
+  const notes = cx.locator('.cx-progress-note')
+  const output = native ? '[data-terminal-output]' : 'pre'
   const toggle = groups.first()
+  seen.stage = 'live progress before the message completes'
+  await notes.filter({ hasText: partial }).waitFor()
+  assert.equal(await toggle.getAttribute('aria-expanded'), 'false')
+  assert.equal(await notes.count(), 2)
+  assert.equal(await cx.locator('.cx-command').count(), 0)
+  await editor.fill('运行时保留这条草稿')
+  await editor.dispatchEvent('keydown', { key: 'Enter', isComposing: true })
+  completeNote.resolve()
   await toggle.filter({ hasText: '已运行 2 条命令' }).waitFor()
+  await notes.filter({ hasText: '计算逻辑' }).waitFor()
+  assert.equal(await notes.count(), 2)
+  assert.ok((await notes.first().innerText()).includes(start))
+  assert.ok(await notes.last().getByText('sum.js', { exact: true }).isVisible())
+  assert.equal(await editor.inputValue(), '运行时保留这条草稿')
+  await shot('tools-running')
   assert.equal(await toggle.getAttribute('aria-expanded'), 'false')
   assert.equal(await cx.locator('.cx-command').count(), 0)
   await toggle.press('Enter')
+  assert.equal(await notes.count(), 2)
   const command = cx.locator('.cx-command').nth(1)
   await command.locator('summary').click()
-  await command.locator('pre').filter({ hasText: 'a - b' }).waitFor()
+  if (native) await button('原始输出').click()
+  await command.locator(output).filter({ hasText: 'a - b' }).waitFor()
   seen.stage = 'keep open through new command activity and final answer'
   second.resolve()
   await toggle.filter({ hasText: '已运行 4 条命令' }).waitFor()
   await cx.getByText(progress, { exact: true }).waitFor()
-  assert.ok(await command.locator('pre').isVisible())
+  assert.equal(await notes.count(), 3)
+  assert.ok(await command.locator(output).isVisible())
   finish.resolve()
   await cx.locator('.cx-result').getByText('已完成').waitFor()
   assert.equal(await groups.count(), 1)
   assert.equal(await cx.locator('.cx-command').count(), 4)
-  await command.locator('pre').filter({ hasText: 'a - b' }).waitFor()
+  await command.locator(output).filter({ hasText: 'a - b' }).waitFor()
   await shot('tools-open')
   await toggle.press('Space')
   await cx.locator('.cx-timeline').waitFor({ state: 'hidden' })
+  assert.equal(await notes.count(), 0)
+  assert.equal(await editor.inputValue(), '运行时保留这条草稿')
+  await editor.fill('')
   assert.ok(await cx.getByText(/问题出在/).isVisible())
   await editor.focus()
   await shot('tools')
   await page.setViewportSize({ width: 390, height: 760 })
   await toggle.click()
   await cx.locator('.cx-command').last().locator('summary').click()
-  await cx.locator('.cx-command').last().locator('pre').waitFor()
+  await cx.locator('.cx-command').last().locator(output).waitFor()
   assert.ok(
     await cx
       .locator('.cx-log')
@@ -139,8 +176,26 @@ async function exercise(page) {
   await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' })
   await shot('tools-dark')
   seen.stage = 'new turn must get an independent disclosure and visible failure'
+  await toggle.press('Space')
   await ask('再检查一下异常退出的情况。')
+  await notes.filter({ hasText: next }).waitFor()
+  await groups.last().filter({ hasText: '1 次失败' }).waitFor()
+  assert.equal(await notes.count(), 1)
+  assert.equal(await cx.locator('.cx-command').count(), 0)
+  await page.setViewportSize({ width: 390, height: 760 })
+  await groups.last().press('Enter')
+  await cx.locator('.cx-command').waitFor()
+  await groups.last().press('Space')
+  await cx.locator('.cx-command').waitFor({ state: 'detached' })
+  assert.equal(await notes.count(), 1)
+  await shot('tools-running-mobile')
+  await page.setViewportSize({ width: 1320, height: 860 })
+  await toggle.press('Space')
+  await notes.filter({ hasText: start }).waitFor()
+  finishNext.resolve()
   await cx.getByText('命令返回了非零退出码。').waitFor()
+  await cx.locator('.cx-result').getByText('已完成').waitFor()
+  assert.equal(await notes.filter({ hasText: next }).count(), 0)
   assert.equal(await groups.count(), 2)
   assert.equal(await toggle.getAttribute('aria-expanded'), 'true')
   assert.equal(await groups.last().getAttribute('aria-expanded'), 'false')
@@ -149,23 +204,26 @@ async function exercise(page) {
   await cx.getByText('退出码 2', { exact: true }).first().waitFor()
   assert.ok(seen.stream && !seen.failed && !seen.pageError && seen.count === 7)
   console.log(
-    'PASS collapsed tool timeline, live expansion, terminal output, small viewport and failed commands',
+    'PASS live progress with folded tools, streaming, keyboard expansion, drafts, terminal output, narrow dark mode and failures',
   )
 }
 
 withDsh({
+  native,
   respond,
   seen,
   exercise,
   release() {
+    completeNote.resolve()
     second.resolve()
     finish.resolve()
+    finishNext.resolve()
   },
 }).catch((error) => {
   console.error(
     'Tool timeline check failed',
     seen.stage,
-    error.stack?.match(/tool-timeline.cjs:\d+/)?.[0],
+    error.stack?.slice(0, 550),
   )
   process.exitCode = 1
 })

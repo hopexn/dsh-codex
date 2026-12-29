@@ -486,8 +486,8 @@ body[data-ds-dark-theme] .dscx .cx-usage-trend {--usage-codex:#69b5ff;--usage-ds
 .dscx .cx-tools-bar button.cx-review svg:last-child { display:none }
 .dscx .cx-tools+.cx-reply { margin-top:12px }
 .dscx .cx-timeline { margin:4px 0 18px; padding:0; list-style:none }
-.dscx .cx-timeline li { position:relative; padding:0; margin:0; min-width:0 }
-.dscx .cx-timeline li:not(:last-child)::before { content:''; position:absolute; left:8px; top:calc(.8em + 19px); bottom:calc(-.8em + 3px); width:1px; background:var(--rail) }
+.dscx .cx-timeline > li { position:relative; padding:0; margin:0; min-width:0 }
+.dscx .cx-timeline > li:not(:last-child)::before { content:''; position:absolute; left:8px; top:calc(.8em + 19px); bottom:calc(-.8em + 3px); width:1px; background:var(--rail) }
 .dscx .cx-step-line,.dscx .cx-command summary {
   display:flex; align-items:flex-start; min-width:0; gap:11px; padding:8px 0; color:var(--sub); font:inherit; list-style:none
 }

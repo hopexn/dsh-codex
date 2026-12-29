@@ -598,6 +598,12 @@ function Transcript({
 }) {
   const [picture, selectPicture] = useState(null)
   const rows = useMemo(() => transcriptRows(messages), [messages])
+  // Before turn/started arrives, the newest prompt already separates the
+  // live turn from earlier tool groups. A steer stays in its original turn.
+  const promptIndex = rows.findLastIndex(
+    (row) => row.kind === '你' && !row.steer,
+  )
+  const liveTurn = session.diagnostic?.turnId || rows[promptIndex]?.turnId
   const lastUser = messages.findLast((msg) => msg.kind === '你')
   const lastReply = messages.findLast((msg) => msg.kind === 'Codex')
   const proposal = implement && finalPlan(session, messages)
@@ -887,9 +893,7 @@ function Transcript({
         active:
           !hit &&
           session.status === 'running' &&
-          (!row.turnId ||
-            !session.diagnostic?.turnId ||
-            row.turnId === session.diagnostic.turnId),
+          (row.turnId && liveTurn ? row.turnId === liveTurn : i > promptIndex),
         hit,
         render,
         onResize,

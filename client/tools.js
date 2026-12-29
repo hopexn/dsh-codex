@@ -71,6 +71,13 @@ function transcriptRows(messages) {
   return rows
 }
 
+// Keep the CLI's public progress messages visible while the tool details
+// are folded. Expanding uses the same rows in their original order.
+function visibleToolSteps(group, open, active) {
+  if (open) return group.steps
+  return active ? group.steps.filter((step) => step.commentary) : []
+}
+
 function toolSummary(calls, active) {
   const count = calls.length
   const has = (kind) => calls.every((step) => step.message.kind === kind)
@@ -309,25 +316,25 @@ function ToolGroup({ group, active, render, hit, onResize }) {
     group.calls,
     active,
   )
+  const visible = visibleToolSteps(group, open, active)
   const steps = h(
     'ol',
-    { id, hidden: !open, className: 'cx-timeline' },
-    open &&
-      group.steps.map((step, i) => {
-        const m = step.message || step
-        return h(
-          'li',
-          { key: m.key || m.commandId || i },
-          step.message
-            ? h(ToolStep, { step, active, onResize })
-            : h(
-                'div',
-                { className: 'cx-step-line cx-progress-note' },
-                icon('chat', 16),
-                render(m),
-              ),
-        )
-      }),
+    { id, hidden: !visible.length, className: 'cx-timeline' },
+    visible.map((step, i) => {
+      const m = step.message || step
+      return h(
+        'li',
+        { key: m.key || m.commandId || i },
+        step.message
+          ? h(ToolStep, { step, active, onResize })
+          : h(
+              'div',
+              { className: 'cx-step-line cx-progress-note' },
+              icon('chat', 16),
+              render(m),
+            ),
+      )
+    }),
   )
   if (ui.DisclosureRow)
     return h(
