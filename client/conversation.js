@@ -874,7 +874,7 @@ function Transcript({
         key: i,
         className: kind === '提示' ? 'cx-notice' : 'cx-notice cx-error',
       },
-      tr(kind) + ' · ' + text,
+      tr(kind) + ' · ' + (kind === '提示' ? tr(text) : text),
     )
   }
   return h(
@@ -939,9 +939,7 @@ function Transcript({
         h(
           'span',
           null,
-          session.requests?.some(
-            (r) => r.kind === 'question' && r.isBlocking !== false,
-          )
+          session.requests?.some((r) => r.kind === 'question')
             ? tr('待回答')
             : session.status === 'running' && lastUser?.direct
               ? tr('正在准备 DSH 执行计划…')

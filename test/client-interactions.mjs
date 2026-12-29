@@ -109,6 +109,49 @@ test('native answers keep exact Codex labels, explicit skips and allowed multipl
   })
 })
 
+test('opaque CLI question IDs survive a browser round trip without touching inherited properties', async () => {
+  const events = []
+  const bridge = interactions((method, data) => events.push([method, data]))
+  const ids = ['', 'constructor', '__proto__', 'toString']
+  let result
+  const questions = ids.map((id, index) => ({ id, question: 'Q' + index }))
+  bridge.receive(
+    { id: 0, method: 'item/tool/requestUserInput', params: { questions } },
+    (value) => {
+      result = value
+    },
+    true,
+  )
+  assert.equal(result, undefined)
+  const request = events[0][1]
+  const answers = codexAnswers(
+    request.questions,
+    ids.map((id, i) => ({ id, selected: [], custom: 'Answer ' + i })),
+  )
+  await bridge.respond(request.id, JSON.parse(JSON.stringify({ answers })))
+  const sent = JSON.parse(JSON.stringify(result.answers))
+  assert.deepEqual(Object.keys(sent), ids)
+  ids.forEach((id, i) => assert.deepEqual(sent[id].answers, ['Answer ' + i]))
+})
+
+test('an invalid question group raises one notice without exposing question data', () => {
+  const events = []
+  const bridge = interactions((method, data) => events.push([method, data]))
+  const secret = { id: 'secret', question: 'private', isSecret: true }
+  const repeated = { id: 'same', question: 'untrusted' }
+  const ask = (questions, active = true) =>
+    bridge.receive(
+      { id: 0, method: 'item/tool/requestUserInput', params: { questions } },
+      (result) => assert.deepEqual(Object.keys(result.answers), []),
+      active,
+    )
+  ask([secret])
+  ask([repeated], false)
+  assert.deepEqual(events, [])
+  ask([secret, repeated, repeated])
+  assert.deepEqual(events, [['dsh/questionUnavailable', {}]])
+})
+
 test('only a completed plan in the most recent reply can exit plan mode', () => {
   const done = { status: 'done' }
   const plan = { kind: 'Codex', plan: true, text: 'Final proposal' }

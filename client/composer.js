@@ -27,6 +27,10 @@ const interactionCss = `
 .dscx .cx-host-questions { --dsh-composer-side-clearance:0px; --dsh-chat-content-width:100% }
 .dscx .cx-host-questions [data-question-key] > section { max-height:min(60cqh,520px) }
 .dscx .cx-host-questions[data-choices-only] :is([role=radiogroup],[role=group]) > :has(textarea) { display:none }
+/* A sidebar can leave less room than DSH's viewport media query expects. */
+@container cx (max-width:480px) {
+  .dscx .cx-host-questions footer { flex-wrap:wrap }
+}
 .dscx button.cx-question-link { display:flex; width:100%; margin:10px 0; padding:8px 10px; color:var(--accent); font-size:var(--dsh-content-font-size-secondary,13px); background:var(--soft); gap:8px }
 .dscx .cx-question-link span { flex:1; color:var(--sub) }
 .dscx .cx-box.cx-occupied { display:flex; align-items:center; justify-content:space-between; border:0; padding:0; box-shadow:none; background:none; margin:3px 2px 0 }

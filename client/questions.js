@@ -24,17 +24,15 @@ let questionSlots
 const subscribeQuestions = (notify) =>
   questionSlots?.subscribe?.('conversation.composer', notify) || (() => {})
 function questionComposer() {
-  const entry = questionSlots
+  return questionSlots
     ?.entries?.('conversation.composer')
     ?.find(
       (e) =>
         e.locale === 'question' &&
-        e.children?.['conversation.plan-review.actions'] &&
         typeof e.component === 'function' &&
         e.store &&
         e.select,
     )
-  return entry?.component
 }
 class NativeBoundary extends Component {
   state = { failed: false }
@@ -47,6 +45,12 @@ class NativeBoundary extends Component {
 }
 
 const questionCopy = {
+  copy: '复制',
+  copied: '已复制',
+  'codeBlock.title': '代码',
+  'codeBlock.wrap': '自动换行',
+  'codeBlock.unwrap': '取消自动换行',
+  'markdown.footnotes': '脚注',
   'nav.prev': '上一题',
   'nav.next': '下一题',
   'nav.minimize': '收起问题',
@@ -57,6 +61,7 @@ const questionCopy = {
   'option.recommended': '推荐',
   'review.status': '已回答',
   'review.skipped': '已跳过',
+  'reply.skipped': '已跳过',
   'custom.placeholder': '输入回答…',
   'text.expand': '展开',
   'text.collapse': '收起',
@@ -69,10 +74,14 @@ const questionCopy = {
   submitting: '正在提交…',
 }
 function questionLabel(key, params) {
+  // Earlier composers call closing the card "cancel". A Codex request
+  // stays open and can be reached again from the transcript.
+  if (key === 'nav.cancel') return tr('关闭')
   if (language() === localeService.getSnapshot().active) {
     const text = localeService.bind('question')(key, params)
     if (text !== key) return text
   }
+  if (key === 'reply.answerLabel') return tr('答复') + ' · '
   return tr(questionCopy[key] || key, params)
 }
 
@@ -176,14 +185,27 @@ function QuestionCard({
   withdrawn,
   appendToDraft,
 }) {
-  const Composer = useSyncExternalStore(
-    subscribeQuestions,
-    questionComposer,
-  )
+  const entry = useSyncExternalStore(subscribeQuestions, questionComposer)
   const { id, questions, review } = request
+  // The early composer can answer live questions but lacks read-only
+  // review. Don't let it present an editable copy of a settled request.
+  const supportsReview = entry?.children?.['conversation.plan-review.actions']
   const [progress, setProgress] = useState(() =>
     !review ? readAnswer(request, store) : undefined,
   )
+  // DSH 0.1 has no appendToDraft hook. Rescue only typed text on
+  // withdrawal, never a preselected recommendation or a closed panel.
+  useEffect(() => {
+    if (supportsReview || review) return
+    return () => {
+      if (!withdrawn.delete(id)) return
+      const text = progress?.drafts
+        .map((draft) => draft.custom.trim())
+        .filter(Boolean)
+        .join('\n\n')
+      if (text) appendToDraft(text)
+    }
+  }, [id, progress, supportsReview, review, withdrawn, appendToDraft])
   const actions = useMemo(
     () => ({
       replace(key, next) {
@@ -205,22 +227,24 @@ function QuestionCard({
     }),
     [id, !!review, store],
   )
+  // isBlocking describes CLI scheduling. Even a nonblocking request has
+  // its original answer channel until the CLI resolves it. DSH 'continued'
+  // is for a late reply in a new turn and discards edits on withdrawal.
   const state = {
-    state: request.isBlocking === false ? 'continued' : 'open',
-    channel:
-      pending || review
-        ? 'none'
-        : request.isBlocking === false
-          ? 'rpc'
-          : 'waterfall',
+    state: 'open',
+    waitState: 'waiting',
+    channel: pending || review ? 'none' : 'waterfall',
     closed: false,
   }
+  const hide = async () => dismiss()
   const matched = {
+    kind: 'question',
     key: id,
     questions,
     review,
     dismissal: 'hide',
-    dismiss: async () => dismiss(),
+    dismiss: hide,
+    cancel: hide,
     async answer({ answers }) {
       if (
         review ||
@@ -248,7 +272,7 @@ function QuestionCard({
     actions,
     pending,
   })
-  if (!Composer) return fallback
+  if (!entry || (review && !supportsReview)) return fallback
   return h(
     NativeBoundary,
     { fallback },
@@ -260,42 +284,53 @@ function QuestionCard({
         'data-choices-only':
           question.options.length && !question.isOther ? '' : undefined,
       },
-      h(Composer, {
+      h(entry.component, {
         matched,
         actions,
         appendToDraft,
         t: questionLabel,
         useQuestionCard: (_, select) => select(state),
         useStore: (select) =>
-          select({ progressByRequest: { [id]: progress } }),
+          select({
+            progressByRequest: { [id]: progress },
+            // DSH 0.1 keeps one request per composer.
+            ...(!supportsReview && {
+              requestKey: id,
+              progress: progress ?? {
+                index: 0,
+                drafts: initialAnswers(questions),
+              },
+            }),
+          }),
       }),
     ),
   )
 }
 
-// Old DSH releases lack the question composer slot. Use the same draft
-// and submission shape so that switching hosts cannot change an answer.
+function initialAnswers(questions, review) {
+  return questions.map((q) => {
+    const answer = review?.find((a) => a.id === q.id)
+    const choices = q.multiSelect ? q.options : q.options.slice(0, 1)
+    return {
+      selected:
+        answer?.selected ??
+        choices
+          .filter((o) => optionTitle(o.label) !== o.label)
+          .map((o) => o.label),
+      custom: answer?.custom || '',
+      skipped: !!answer && !answer.selected.length && !answer.custom,
+    }
+  })
+}
+
+// Hosts without a compatible composer use the same draft and answer shape.
 function QuestionFallback({ matched, progress, actions, pending }) {
   const { key, questions, review } = matched
   const [collapsed, collapse] = useState(false)
   const index = progress?.index || 0
   const question = questions[index]
   const { options, multiSelect } = question
-  const drafts =
-    progress?.drafts ??
-    questions.map((q) => {
-      const answer = review?.find((a) => a.id === q.id)
-      const choices = q.multiSelect ? q.options : q.options.slice(0, 1)
-      return {
-        selected:
-          answer?.selected ??
-          choices
-            .filter((o) => optionTitle(o.label) !== o.label)
-            .map((o) => o.label),
-        custom: answer?.custom || '',
-        skipped: !!answer && !answer.selected.length && !answer.custom,
-      }
-    })
+  const drafts = progress?.drafts ?? initialAnswers(questions, review)
   const draft = drafts[index]
   const last = index + 1 === questions.length
   const locked = pending || !!review

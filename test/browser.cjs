@@ -638,15 +638,32 @@ async function exercise(page, project) {
     .first()
     .click()
   await shown('选择一种验证方式')
+  const card = cx.locator('.cx-host-questions [data-question-key]')
+  const custom = card.locator('textarea')
+  await custom.fill('保留问题草稿')
+  await card.getByRole('button', { name: '关闭', exact: true }).click()
+  await cx.getByRole('button', { name: /回答问题/ }).click()
+  check(
+    (await custom.inputValue()) === '保留问题草稿' && seen.count === 5,
+    'closing the native question submitted or lost its draft',
+  )
   await cx
     .getByRole('radio', { name: /集成测试/ })
     .first()
     .click()
   await shot('plan')
-  await mobileRow(cx.locator('.cx-decisions'), '跳过', '提交回答')
-  await button('提交回答').click()
+  const submitAnswer = card.getByRole('button', { name: /^提交(回答)?$/ })
+  await mobileRow(card, /^跳过(本题)?$/, /^提交(回答)?$/)
+  await submitAnswer.click()
   await done('选择完成')
   check(seen.answer, 'missing answer for original tool request')
+  await cx.getByRole('button', { name: /查看回答/ }).click()
+  const recorded = cx.getByRole('radio', { name: /集成测试/ })
+  check(await recorded.isDisabled(), 'a recorded answer should be read-only')
+  await cx
+    .locator('.cx-questions')
+    .getByRole('button', { name: '关闭' })
+    .click()
   await button('退出计划模式').click()
   stage = 'handle approval and verify rejection'
   await send('执行审批展示')
@@ -755,7 +772,7 @@ async function exercise(page, project) {
   stage = 'switch between two concurrent requests and check unread delivery'
   await button('新会话').click()
   await cx.locator('.cx-welcome').waitFor()
-  await send('/plan 并发提问')
+  await send('并发提问')
   await shown('选择一种验证方式')
   await button('新会话').click()
   await cx.locator('.cx-welcome').waitFor()
@@ -806,7 +823,7 @@ async function exercise(page, project) {
     .getByRole('radio', { name: /集成测试/ })
     .first()
     .click()
-  await button('提交回答').click()
+  await submitAnswer.click()
   await shown('并发回答完')
   await button('任务总览').click()
   await shown('执行中 1')

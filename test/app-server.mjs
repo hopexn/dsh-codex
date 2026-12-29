@@ -375,6 +375,64 @@ const dot =
   'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII='
 
 test(
+  'real CLI waits for the original answer in new and resumed default-mode chats without approvals',
+  { skip: !process.env.TEST_CODEX, timeout: 20000 },
+  async (t) => {
+    const { opts, requests } = await localProvider(t, (n) =>
+      n % 2
+        ? {
+            type: 'function_call',
+            id: 'fc_' + n,
+            call_id: 'ask_' + n,
+            name: 'request_user_input',
+            arguments: JSON.stringify({
+              questions: [
+                {
+                  id: 'scope',
+                  header: 'Scope',
+                  question: 'Which files?',
+                  options: [
+                    { label: 'Docs (Recommended)', description: 'Only docs' },
+                    { label: 'All', description: 'Include code' },
+                  ],
+                },
+              ],
+            }),
+          }
+        : 'Received',
+    )
+    let threadId
+    for (const n of [1, 3]) {
+      const ready = Promise.withResolvers()
+      const job = runTurn({
+        ...opts,
+        threadId,
+        prompt: 'Confirm the files',
+        interactive: true,
+        onEvent(method, params) {
+          if (method === 'dsh/thread') threadId = params.threadId
+          if (method === 'dsh/request') ready.resolve(params)
+        },
+      })
+      t.after(job.stop)
+      const request = await Promise.race([ready.promise, job.done])
+      assert.equal(request.kind, 'question', 'CLI bypassed the question')
+      assert.equal(request.questions[0].id, 'scope')
+      assert.equal(requests.length, n)
+      const choice = n === 1 ? 'All' : 'Docs (Recommended)'
+      await job.respond(request.id, { answers: { scope: [choice] } })
+      assert.deepEqual(await job.done, { status: 'done' })
+      const result = requests[n].input.find(
+        (i) => i.type === 'function_call_output' && i.call_id === 'ask_' + n,
+      )
+      assert.deepEqual(JSON.parse(result.output), {
+        answers: { scope: { answers: [choice] } },
+      })
+    }
+  },
+)
+
+test(
   'real CLI accepts images and interactive plan answers in the same turn',
   { skip: !process.env.TEST_CODEX, timeout: 15000 },
   async (t) => {
@@ -592,6 +650,53 @@ test(
       resolved,
       requests.map((r) => r.id),
     )
+  },
+)
+
+test(
+  'questions arriving before turn confirmation wait for an exact match and honor withdrawal',
+  { timeout: 5000 },
+  async (t) => {
+    for (const notify of [true, false]) {
+      const opts = fixture(
+        t,
+        threadFixture.replace(
+          "emit('turn/started',{turn:{id:turnId}})",
+          `
+          const ask=(id,turnId)=>send({id,method:'item/tool/requestUserInput',params:{
+            threadId,turnId,questions:[{id:'q',question:'question-'+id}]
+          }})
+          ask(41,'previous-turn')
+          ask(42,turnId)
+          emit('serverRequest/resolved',{requestId:42})
+          ask(43,turnId)
+          ${notify ? "emit('turn/started',{turn:{id:turnId}})" : ''}
+          `,
+        ) +
+          `
+          if(!method){
+            if(id===41)return assert.deepEqual(result,{answers:{}})
+            assert.equal(id,43)
+            assert.deepEqual(result,{answers:{q:{answers:['ok']}}})
+            emit('turn/completed',{turn:{id:turnId,status:'completed'}})
+          }
+        `,
+      )
+      const shown = []
+      const job = runTurn({
+        ...opts,
+        ...resume,
+        interactive: true,
+        onEvent(method, p) {
+          if (method !== 'dsh/request') return
+          shown.push(p.questions[0].question)
+          job.respond(p.id, { answers: { q: 'ok' } })
+        },
+      })
+      t.after(job.stop)
+      assert.deepEqual(await job.done, { status: 'done' })
+      assert.deepEqual(shown, ['question-43'])
+    }
   },
 )
 

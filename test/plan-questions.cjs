@@ -1,4 +1,4 @@
-// Real DSH and Codex CLI, with a loopback model that pauses before completing a plan.
+// Real DSH and Codex CLI with a loopback model for default and plan questions.
 const assert = require('node:assert/strict')
 const path = require('node:path')
 const { withDsh } = require('./helpers/dsh-agent.cjs')
@@ -56,14 +56,17 @@ async function respond(req, res) {
     )
   res.writeHead(200, { 'Content-Type': 'text/event-stream' })
   event('response.created', { response: { id } })
-  if (n === 1 || n === 4 || n === 6) {
+  if ([1, 4, 6, 7, 9].includes(n)) {
     event('response.output_item.done', {
       item: {
         id: 'fc_' + n,
         type: 'function_call',
         name: 'request_user_input',
         call_id: 'test_answers_' + n,
-        arguments: JSON.stringify({ questions }),
+        arguments: JSON.stringify({
+          questions:
+            n >= 7 ? [{ ...questions[0], id: 'constructor' }] : questions,
+        }),
       },
     })
   } else {
@@ -89,6 +92,14 @@ async function respond(req, res) {
         typeof output === 'string' &&
         !output.includes(label) &&
         output.includes('多步分析')
+    }
+    if (n === 8) {
+      const output = input.find(
+        (item) =>
+          item.type === 'function_call_output' &&
+          item.call_id === 'test_answers_7',
+      )?.output
+      seen.defaultReply = output
     }
     const item = {
       id: 'msg_' + n,
@@ -321,6 +332,64 @@ async function exercise(page) {
       ?.value.includes('这部分输入在停止后需要保留'),
   )
   await mode.waitFor()
+  seen.stage =
+    'default mode waits for the native card, without plan or approval'
+  await button('新会话').click()
+  await cx.locator('.cx-welcome').waitFor()
+  await editor.fill('开始前先确认验收标准')
+  await editor.press('Enter')
+  await card.getByText(questions[0].question).waitFor()
+  await cx.locator('.cx-result').getByText('待回答').waitFor()
+  assert.equal(await mode.count(), 0)
+  assert.equal(await cx.locator('.cx-questions').count(), 0)
+  assert.equal(await card.getByText(/已继续工作/).count(), 0)
+  assert.equal(await radios.first().getAttribute('aria-checked'), 'true')
+  await other.fill('按成功率和耗时验收')
+  await other.dispatchEvent('keydown', { key: 'Enter', isComposing: true })
+  await close.click()
+  await editor.fill(mainDraft)
+  await open.click()
+  assert.equal(await other.inputValue(), '按成功率和耗时验收')
+  assert.equal(seen.calls, 7)
+  await shot('default-question')
+  await other.press('Enter')
+  await button('发送').waitFor()
+  assert.equal(seen.calls, 8)
+  assert.deepEqual(JSON.parse(seen.defaultReply), {
+    answers: { constructor: { answers: ['按成功率和耗时验收'] } },
+  })
+  assert.equal(await editor.inputValue(), mainDraft)
+  await review.click()
+  assert.ok(await other.isDisabled())
+  await close.click()
+  seen.stage = 'stop a resumed default-mode question and preserve the answer'
+  await editor.press('Enter')
+  await other.fill('普通模式未提交的回答')
+  await button('Codex 设置').click()
+  await cx.locator('.cx-preferences select').first().selectOption('en')
+  await button('Back to Codex').click()
+  await card.getByRole('button', { name: 'Submit answer' }).waitFor()
+  assert.equal(await other.inputValue(), '普通模式未提交的回答')
+  await page.setViewportSize({ width: 320, height: 740 })
+  await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' })
+  await other.scrollIntoViewIfNeeded()
+  await shot('default-narrow')
+  assert.ok(
+    await card.evaluate((el) => {
+      const footer = el.querySelector('footer')
+      return footer.scrollWidth <= footer.clientWidth
+    }),
+  )
+  await button('Stop').click()
+  await card.waitFor({ state: 'detached' })
+  await page.waitForFunction(() =>
+    document
+      .querySelector('.cx-prompt textarea')
+      ?.value.includes('普通模式未提交的回答'),
+  )
+  const recovered = await cx.getByRole('textbox', { name: 'Task' }).inputValue()
+  assert.match(recovered, /Answer · 普通模式未提交的回答/)
+  assert.equal(seen.calls, 9)
   assert.ok(!seen.pageError && !seen.failed)
 }
 withDsh({
@@ -332,7 +401,7 @@ withDsh({
 }).then(
   () =>
     console.log(
-      'PASS plan layout, multi-question DSH editor, answer round trip and automatic exit on final plan',
+      'PASS native DSH questions, default and plan answer round trips, draft recovery and plan exit',
     ),
   (error) => {
     console.error(seen.stage, error)

@@ -148,13 +148,13 @@ Open **Tasks** in the toolbar to find pending questions and approvals, running t
 
 ### Answer questions
 
-Question cards temporarily take over the composer. A recommended first option may be preselected. Selecting a single choice advances to the next question. Skip applies to the current question only. For custom text, Enter continues or submits and Shift+Enter adds a line. Answers go back together to the original turn.
+In both **default and plan mode**, a structured Codex question opens DSH’s native question card in place of the composer. No approval setting is required. In interactive default-mode chats, the plugin enables `features.default_mode_request_user_input` on the CLI thread when starting or resuming it. Your global CLI configuration stays unchanged. Questions written as ordinary chat messages still use the regular composer.
 
-On hosts with native question cards, press Enter on a focused option to submit the group. Incomplete answers take you to the first missing one. Checkboxes appear only when the CLI explicitly marks a question as multiple choice. Codex CLI 0.179.0 uses single-choice questions. The CLI controls timeouts.
+The first recommended choice may be preselected. Codex receives the answer only when you submit. Selecting a single choice advances to the next question. **Skip** applies to the current question only. For custom text, Enter continues or submits and Shift+Enter adds a line. On recent DSH versions, pressing Enter on a focused option submits the group or takes you to the first missing answer. Checkboxes appear only for explicit multiple-choice questions.
 
-Close the card to return to your draft and choose **Answer questions** to resume. The browser keeps drafts per chat and request across switches and reloads while a request is valid. On stop, native cards move unfinished text to the main draft. **View answers** reopens submitted answers read-only. Cards may disappear after a service restart because the local index omits them. Questions marked secret never reach the browser.
+Close the card to return to your draft and choose **Answer questions** to resume. Closing, switching chats, and reloading preserve the draft without sending a reply. The CLI controls request expiry. While the request is live, the card shows **Awaiting answer** and sends the group back to the original turn. On stop, recent DSH versions move unfinished text from the open card to the main draft. **View answers** reopens submitted answers read-only. Cards may disappear after a service restart because the local index omits them. Questions marked secret never reach the browser. If a question group cannot be displayed, ask Codex to repeat the questions individually.
 
-[Plan questions](docs/plan.png) · [Custom answer in dark mode](docs/questions-dark.png)
+[Default mode](docs/default-question.png) · [Plan questions](docs/plan.png) · [Custom answer in dark mode](docs/questions-dark.png)
 
 ### Inspect tool activity
 
@@ -495,7 +495,7 @@ Set `TEST_DSH` per suite. The `browser`, `settings`, `tool-timeline`, and `dsh-a
 | `node test/background.cjs` | Native task alerts and reclaiming the image budget after archiving a chat. |
 | `node test/templates.cjs` | Parameter substitution, draft retention, IME, and narrow dark layout. |
 | `node test/native-sidebar.cjs` | File and terminal shortcuts, native tree drag and context menu references, terminal commands, tab reuse, drafts, and returning to DSH. |
-| `node test/plan-questions.cjs` | Native question cards, single-choice navigation, skipping, IME, draft recovery, answer review, stop behavior, narrow dark layout, and automatic exit from plan mode. |
+| `node test/plan-questions.cjs` | Native DSH cards in default and plan mode, same-turn replies, single-choice navigation, skipping, IME, language changes, draft recovery, answer review, stop behavior, narrow dark layout, and automatic exit from plan mode. |
 | `node test/language.cjs` | Eight languages, following or overriding DSH, draft retention, persisted settings, and effort labels. |
 | `node test/workspace.cjs` | Static project title, collapse and floating reopen controls, project switching and grouping, content search, running tasks, archive filters, undo, hover restore, keyboard and IME input, project drafts, and narrow dark layout. |
 | `node test/project-picker.cjs` | Folder selection and cancellation, recent projects, workspace switching, draft isolation, branches, and worktree creation on first send. |
