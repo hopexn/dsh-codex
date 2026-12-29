@@ -57,6 +57,7 @@ const commandSections = {
       '--base 分支名、--commit [哈希] 或审查要求',
     ],
     ['agents', '子代理', 'agents', '查看本会话的子代理任务、回复和操作'],
+    ['usage', '用量统计', 'gauge', '查看用量趋势、项目和模型排行'],
     ['diagnostics', '诊断', 'gauge', '查看每轮耗时、模型调用和缓存命中率'],
     ['fast', '快速模式', 'play', '切换快速模式', 'on / off'],
     ['effort', '思考强度', 'bulb', '调整思考强度', '档位'],
@@ -522,9 +523,9 @@ function exportChat(messages) {
     new Blob([text], { type: 'text/markdown;charset=utf-8' }),
   )
 }
-function downloadMarkdown(blob, prefix = 'codex-') {
+function downloadMarkdown(blob, prefix = 'codex-', extension = '.md') {
   const link = document.createElement('a')
-  link.download = prefix + new Date().toISOString().slice(0, 10) + '.md'
+  link.download = prefix + new Date().toISOString().slice(0, 10) + extension
   link.href = URL.createObjectURL(blob)
   link.click()
   setTimeout(() => URL.revokeObjectURL(link.href), 30000)

@@ -311,6 +311,9 @@ The panel uses native message bubbles, Markdown, tables, code highlighting, tool
 
 - **Context.** Click the ring beside the model to inspect remaining context and token counts for the latest request and the whole chat. Cached tokens are part of input and reasoning tokens are part of output. Counts are rounded to thousands, with `<1K` for smaller nonzero values. Percentages use raw counts. An estimated window may appear before the first request. Imported chats may need a new request for usage to appear.
 - **Quota.** Open the ring, **Account**, or `/status`. When the CLI supplies five-hour and weekly limits, the panel shows remaining percentages and reset countdowns. It refreshes every five minutes while visible and near resets. The default alert fires at 10% or less in either window. Disable **Low quota alert** in settings. Alerts do not pause or resume tasks. Unreported windows are never estimated.
+- **Usage statistics.** Open `/usage` or select **Usage statistics** from the context ring. Token usage opens on the last 7 days including today. Choose 7 days, 30 days or a custom range and use the arrows to browse adjacent periods. Custom also offers today, yesterday and this month. Expand Filters for project, source, model and account route. CSV exports include project paths and session IDs. Account usage shows dates reported by the CLI, may include other clients and stays separate from local totals.
+- **Coverage.** The plugin stores observed usage and review outcomes in `usage.sqlite` beside the chat index. It keeps IDs, timestamps, routes, model names, counts and project paths independently of chat deletion. Prompts and replies are excluded. Recognized ChatGPT and custom API accounts have local pseudonyms. Other calls group by route. Unreported calls and external agents can be missing. Undated snapshots are separate from dated totals. Dates use the browser time zone.
+- **Pricing.** Current per-million USD rates apply to all dates. Enter both input and output rates to include a route. Blank cache rates use the input rate. Prices and monthly token alerts are browser preferences. Alerts leave running tasks alone. First-pass rate covers reviewed tasks only. The Codex comparison assumes identical token counts and estimates hypothetical cost.
 - **Performance.** Open `/diagnostics` for per-turn timings and tool breakdowns, newest first. Model calls count new CLI usage records, excluding unreported requests. Cache hit rate is cached input tokens divided by all input tokens. Tool duration uses CLI timing when available and event arrival times otherwise. Parallel tools can total more than the turn duration. A dash indicates missing data.
 - **Export.** `/export` saves loaded messages as Markdown. `/export-full` pages through all turns retained by the CLI, including questions, replies, plans, command output, and patches. It excludes attachment data, internal reasoning, raw tool arguments, and raw MCP results. Content discarded by the CLI cannot be recovered. Let long turns finish first. If interrupted or history changes, check the final notice and look for the `codex-partial-` filename prefix. Review output and patches for sensitive information before sharing.
 
@@ -415,6 +418,7 @@ Type `/` at the start of the composer. Search by localized name, command, or des
 | `/cloud-environment id`, `/cloud task`, `/local` | Choose a cloud environment, confirm a standalone text task, or clear the selection. |
 | `/status`, `/copy`, `/export` | Inspect chat status and quota, copy the latest reply, or export loaded messages as Markdown. |
 | `/export-full` | Export all retained CLI turns in order, including command output and patches. |
+| `/usage` | Open usage statistics, estimates, delegation analysis and CSV export. |
 | `/diagnostics` | Inspect per-turn duration, model calls, cache hits, and tool timings. |
 | `/config`, `/login`, `/logout`, `/help` | Open settings, sign-in, sign-out confirmation, or command help. |
 
@@ -477,6 +481,7 @@ Set `TEST_DSH` per suite. The `browser`, `settings`, `tool-timeline`, and `dsh-a
 
 | Command | Coverage |
 | --- | --- |
+| `node test/usage.cjs` | Usage, pricing, CSV, quota warning, native tabs, narrow layout, drafts and restart. |
 | `node test/browser.cjs` | Task switching, unread state, history search, pins, queues, comments, images, source previews, undo and reapply, forks, questions, denied approvals, archives, references, export, diagnostics, simulated quota, goals, subagents, and worktrees. |
 | `node test/settings.cjs` | Settings navigation, DSH font size, default access and approvals, archives, reopening, and deletion in a temporary CLI directory. |
 | `node test/skills-login.cjs` | Skill import, browser login link and cancellation, simulated credential submission, IME and drafts. |

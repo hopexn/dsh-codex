@@ -34,6 +34,8 @@ window.__ModuleLoader__.load({
     // @include menus
     // @include instructions
     // @include diagnostics
+    // @include usage-cost
+    // @include usage
     // @include settings
     // @include account
     // @include skill-install

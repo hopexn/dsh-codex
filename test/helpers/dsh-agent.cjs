@@ -320,6 +320,9 @@ wire_api = "responses"
       { path: project, resumed },
     )
     check(isolated, 'isolation check failed')
+    // A fresh browser on restart can open the login dialog directly.
+    if (resumed && native && !chat && (await button('登录').isVisible()))
+      await page.keyboard.press('Escape')
     if (!chat) await button('Codex').click()
     return page
   }

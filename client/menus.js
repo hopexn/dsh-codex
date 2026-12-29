@@ -851,20 +851,14 @@ function Options({
       h(
         'div',
         { className: 'cx-flex cx-usage-links' },
-        h(
-          'button',
-          { type: 'button', onClick: () => show('status') },
-          tr('会话状态'),
-          icon('right', 13),
-        ),
+        compactButton({ onClick: () => show('usage') }, tr('用量统计')),
+        compactButton({ onClick: () => show('status') }, tr('会话状态')),
         session?.resumable &&
           !data.legacy &&
           !session.cloud &&
-          h(
-            'button',
-            { type: 'button', onClick: () => show('diagnostics') },
+          compactButton(
+            { onClick: () => show('diagnostics') },
             tr('效率诊断'),
-            icon('right', 13),
           ),
       ),
     )

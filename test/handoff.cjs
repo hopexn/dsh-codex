@@ -351,11 +351,30 @@ async function respond(req, res) {
   }
   if (n === 4) verified.resolve()
   event('response.completed', {
-    response: { id, status: 'completed', output: [] },
+    response: {
+      id,
+      status: 'completed',
+      output: [],
+      usage: {
+        input_tokens: 100,
+        output_tokens: 10,
+        total_tokens: 110,
+      },
+    },
   })
   res.end()
 }
 async function exercise(page, project, _url, cli) {
+  const readUsage = () =>
+    page.evaluate(async () =>
+      (
+        await fetch('api/codex', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action: 'usage' }),
+        })
+      ).json(),
+    )
   const currentThread = () =>
     page.evaluate(async () => {
       const { list } = await (await fetch('api/codex')).json()
@@ -1000,6 +1019,11 @@ async function exercise(page, project, _url, cli) {
         ),
       )
       assert.equal(branches.length, 2)
+      const stats = await readUsage()
+      assert.equal(stats.attempts.length, 2)
+      const tasks = stats.rows.filter((r) => r.source === 'DSH').map((r) => r.task)
+      assert.equal(new Set(tasks).size, 2)
+      assert.equal(stats.rows.filter((r) => r.stage === 'split').length, 1)
       assert.equal(new Set(seen.branches).size, 2)
       const fs = require('node:fs')
       assert.equal(fs.existsSync(project + '/lane.txt'), false)
@@ -1134,6 +1158,17 @@ async function exercise(page, project, _url, cli) {
     for (const k of ['plan', 'retry', 'review', 'second', 'checked'])
       assert.equal(seen[k], true, k)
     assert.equal(await editor.inputValue(), '保留草稿')
+    const report = await readUsage()
+    assert.deepEqual(
+      report.attempts.map((a) => a.verdict),
+      ['changes', 'passed'],
+    )
+    assert.deepEqual(
+      report.rows.filter((r) => r.source === 'Codex').map((r) => r.stage),
+      ['plan', 'review', 'review', 'review'],
+    )
+    assert.ok(report.rows.some((r) => r.stage === 'execute'))
+    assert.ok(report.rows.some((r) => r.stage === 'rework'))
     await btn('返回独立 Codex 面板').click()
     await editor.fill('再制定一份计划')
     await editor.press('Shift+Tab')

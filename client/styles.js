@@ -318,8 +318,64 @@ html:not([data-platform]) [data-sidebar-drawer] [data-global-panel] .dscx .cx-ba
 .dscx .cx-turn details {margin-top:9px;color:var(--sub)}
 .dscx .cx-turn details div {padding:4px 8px}
 .dscx .cx-turn summary {color:var(--accent);cursor:pointer}
+.dscx .cx-usage-links {flex-wrap:wrap}
+.dscx .cx-usage-field {min-width:0;max-width:100%;display:grid;gap:3px}
+.dscx .cx-usage-menu,.dscx .cx-usage-trigger {min-width:0;width:100%;justify-content:space-between}
+.dscx .cx-usage-panel .cx-host-input {margin-top:3px}
+.dscx .cx-usage-panel label {display:block}
+.dscx .cx-usage-dates {border-top:1px solid var(--line);padding-top:14px}
+.dscx .cx-usage-daterow {margin-top:14px;font-weight:500}
+.dscx .cx-usage-custom {margin-top:10px}
+.dscx .cx-usage-custom>.cx-flex {justify-content:flex-start}
+.dscx .cx-usage-calendar {width:min(100%,350px);margin-top:10px;padding:12px;border:1px solid var(--line);border-radius:14px;background:var(--card)}
+.dscx .cx-calendar-grid {display:grid;grid-template-columns:repeat(7,minmax(0,1fr));row-gap:4px;text-align:center;margin-block:10px}
+.dscx .cx-calendar-grid button {width:100%;min-width:0;padding:0;height:32px;justify-content:center}
+.dscx .cx-calendar-grid .cx-between {background:var(--blue-bg)}
+.dscx .cx-calendar-grid button[aria-current=date] {text-decoration:underline;text-underline-offset:3px}
+.dscx .cx-calendar-grid button[aria-pressed=true]:not([data-cx-ui] *) {background:var(--blue-bg);color:var(--accent)}
+.dscx .cx-snapshots ul {list-style:none;padding:0;margin:16px 0 0}
+.dscx .cx-snapshots li {display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:baseline;gap:6px 20px;padding:14px 2px;border-top:1px solid var(--line);line-height:1.65}
+.dscx .cx-snapshots li:last-child {padding-bottom:4px}
+.dscx .cx-snapshots li b {font-weight:500}
+@container cx (max-width:530px) {.dscx .cx-snapshots li {grid-template-columns:1fr auto}.dscx .cx-snapshots li span {grid-column:1/-1}}
+.dscx .cx-usage-panel summary {cursor:pointer;font-weight:550;padding:6px 0}
+.dscx .cx-usage-panel-card>*+* {margin-top:10px}
+.dscx .cx-usage-panel-card .cx-usage-detail {border-top:1px solid var(--line);padding:6px 0}
+.dscx .cx-usage-line {display:flex;gap:10px;justify-content:space-between;flex-wrap:wrap;color:var(--sub);padding:5px 0}
+.dscx .cx-usage-switch {width:min(100%,240px)}
+.dscx .cx-usage-panel,.dscx .cx-usage-body {display:grid;grid-template-columns:minmax(0,1fr);gap:16px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.dscx .cx-usage-panel .cx-flex {justify-content:space-between;flex-wrap:wrap}
+.dscx .cx-usage-panel .cx-flex button:not(:where([role=tab],[data-cx-ui] *)) {border-radius:var(--row-radius);padding:6px 10px}
+.dscx .cx-usage-panel-tabs {background:var(--soft);padding:3px;border-radius:var(--row-radius)}
+.dscx .cx-usage-panel-tabs button[aria-pressed=true] {background:var(--card);box-shadow:var(--shadow);color:var(--accent)}
+.dscx .cx-usage-panel :is(select,input):not([data-cx-ui] *) {display:block;max-width:100%;min-width:0;background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:8px;font:inherit;padding:6px;margin-top:3px;width:100%}
+.dscx .cx-usage-panel :is(label,small) {color:var(--sub);font-size:.93em;min-width:0}
+.dscx .cx-usage-panel-tiles,.dscx .cx-usage-panel-filters {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(120px,100%),1fr));gap:10px}
+.dscx .cx-usage-panel-tiles>div,.dscx .cx-usage-panel-card {padding:14px;border:1px solid var(--line);background:var(--card);border-radius:14px}
+.dscx .cx-usage-panel-tiles strong {display:block;font-size:1.25em;margin-top:6px}
+.dscx .cx-usage-trend {--usage-codex:#3182e5;--usage-dsh:#8864db;padding:14px 0;border-block:1px solid var(--line)}
+body[data-ds-dark-theme] .dscx .cx-usage-trend {--usage-codex:#69b5ff;--usage-dsh:#b69aff}
+.dscx .cx-usage-shares {display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-top:12px}
+.dscx .cx-usage-shares [data-muted=true] {opacity:.55;text-decoration:line-through}
+.dscx .cx-usage-shares span:has(>i) {display:inline-flex;align-items:center;gap:7px}
+.dscx .cx-usage-shares i {width:10px;height:10px;border-radius:3px;background:var(--usage-codex)}
+.dscx .cx-usage-shares>div+div i {background:var(--usage-dsh)}
+.dscx .cx-usage-plot {position:relative;height:clamp(140px,23cqw,210px);margin:28px 6px 14px 4em;font-variant-numeric:tabular-nums}
+.dscx .cx-usage-grid {position:absolute;inset-inline:0;border-top:1px dashed var(--line)}
+.dscx .cx-usage-grid small {position:absolute;white-space:nowrap;width:max-content;right:calc(100% + 10px);transform:translateY(-50%)}
+.dscx .cx-usage-plot svg,.dscx .cx-usage-hit {position:absolute;inset:0;width:100%;height:100%;display:flex;overflow:visible}
+.dscx .cx-usage-hit button {flex:1;min-width:0;padding:0;border:0;border-radius:4px;outline-offset:-2px}
+.dscx .cx-usage-hit button:is(:hover,:focus-visible) {background:color-mix(in srgb,var(--accent) 9%,transparent)}
+.dscx .cx-usage-dates {display:flex;justify-content:space-between;margin-left:4em;gap:4px}
+.dscx .cx-usage-panel-legend {color:var(--sub);margin-top:14px;font-variant-numeric:tabular-nums}
+.dscx .cx-usage-panel-rank i {background:var(--accent);border-radius:3px;width:min(100%,64px)}
+@container (max-width:380px) {.dscx .cx-usage-dates small:nth-child(2):not(:last-child) {display:none}}
+@media (prefers-reduced-motion:no-preference) {.dscx .cx-usage-plot svg {animation:cx-chart-in .18s ease-out}}
+@keyframes cx-chart-in {from {opacity:.4} to {opacity:1}}
+.dscx .cx-usage-panel-rank {display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px;margin-top:14px}
+.dscx .cx-usage-panel-rank i {grid-column:1/-1;height:4px}
 .dscx .cx-usage-links {padding-top:10px;margin-top:10px;border-top:1px solid var(--line);justify-content:space-between}
-.dscx .cx-usage-links button {color:var(--accent);padding:4px}
+.dscx .cx-usage-links>button {color:var(--accent);padding:4px}
 @container cx (max-width:530px) { .dscx .cx-turn-stats {grid-template-columns:repeat(2,minmax(0,1fr))} }
 .dscx .cx-stats-head { justify-content:space-between; font-size:1.1em }
 .dscx .cx-stats .cx-capacity { color:var(--sub); overflow-wrap:anywhere }
@@ -365,7 +421,7 @@ html:not([data-platform]) [data-sidebar-drawer] [data-global-panel] .dscx .cx-ba
 .dscx .cx-custom button { color:var(--accent); flex-shrink:0; padding:6px 8px }
 .dscx .cx-notice { color:var(--sub); margin:0 0 10px; padding:7px 10px; border-radius:10px; background:var(--soft); overflow-wrap:anywhere }
 .dscx .cx-notice > span { min-width:0; max-height:20cqh; overflow:auto }
-.dscx .cx-notice button { flex:none; padding:4px 8px; color:var(--accent); margin-left:auto }
+.dscx .cx-notice button:not([data-cx-ui] *) { flex:none; padding:4px 8px; color:var(--accent); margin-left:auto }
 .dscx .cx-reading { flex:1; min-height:0; position:relative; display:flex; flex-direction:column; container:reading / size; isolation:isolate }
 .dscx .cx-log { flex:1; min-height:0; overflow:auto; overscroll-behavior:contain; scrollbar-width:thin }
 .dscx .cx-reading:has(.cx-turn-nav) .cx-thread { width:min(var(--content),calc(100% - 80px)) }
@@ -501,6 +557,9 @@ html:not([data-platform]) [data-sidebar-drawer] [data-global-panel] .dscx .cx-ba
 .dscx .cx-page { display:flex; flex:1; flex-direction:column; min-height:0 }
 .dscx .cx-page-scroll { flex:1; overflow:auto; min-height:0; scrollbar-width:thin }
 .dscx .cx-page-body { width:min(570px,90%); margin:clamp(20px,6cqh,60px) auto 60px; overflow-wrap:anywhere }
+.dscx .cx-page-body:has(.cx-usage-panel) {width:min(860px,92%);margin-top:clamp(16px,4cqh,40px)}
+.dscx .cx-usage-panel>.cx-flex>.cx-usage-switch {margin-right:auto}
+.dscx .cx-usage-panel>.cx-flex>button {color:var(--accent);background:var(--blue-bg)}
 .dscx .cx-page-body:has(.cx-integration) { width:min(900px,92%) }
 .dscx .cx-integration-controls { padding:10px 0; background:var(--base); display:grid; gap:7px; border-bottom:1px solid var(--line) }
 .dscx .cx-page-scroll:has(:is(.cx-integration,.cx-templates)) { overscroll-behavior:contain }

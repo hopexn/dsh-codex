@@ -1056,6 +1056,7 @@ function Page({ tools, linked, renderFactorySlot, workspaces, dock }) {
           break
         case 'config':
         case 'login':
+        case 'usage':
         case 'diagnostics':
         case 'status':
         case 'pwd':
@@ -1107,6 +1108,7 @@ function Page({ tools, linked, renderFactorySlot, workspaces, dock }) {
     config: tr('Codex 设置'),
     login: tr('登录与账号'),
     status: tr('会话状态'),
+    usage: tr('用量统计'),
     diagnostics: tr('效率诊断'),
     pwd: tr('当前目录'),
     worktrees: tr('Git 工作树'),
@@ -1207,6 +1209,8 @@ function Page({ tools, linked, renderFactorySlot, workspaces, dock }) {
           projects: data.projects,
           manage,
         })
+      case 'usage':
+        return h(UsagePanel, { project: current, request, list: data.list })
       case 'diagnostics':
         return h(Diagnostics, { request, session, info, key: view.id })
       case 'login':
@@ -2533,6 +2537,15 @@ function Page({ tools, linked, renderFactorySlot, workspaces, dock }) {
           previous: '',
         }),
       ),
+    h(UsageWarning, {
+      stamp: [
+        session?.usage?.total?.totalTokens,
+        session?.handoff?.usage?.total,
+        session?.id,
+        screen,
+      ].join('/'),
+      show,
+    }),
     prefs.warnQuota &&
       quota.windows?.some((w) => w.usedPercent >= 90) &&
       h(LowQuota, { quota, show }),
