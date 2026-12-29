@@ -646,9 +646,9 @@ function Page({ tools, linked, renderFactorySlot, workspaces, dock }) {
     }
     execute(name)
   }
-  function popup(type, label) {
+  function popup(type, label, anchor) {
     const target =
-      anchors.current[type] || (type === 'group' && anchors.current.project)
+      anchor || anchors.current[type] || (type === 'group' && editor.current)
     if (target) setMenu({ key: type, label, target })
   }
   function reviewTask(arg, detached) {
@@ -1049,7 +1049,7 @@ function Page({ tools, linked, renderFactorySlot, workspaces, dock }) {
           popup('group', tr('选择项目组'))
           break
         case 'resume':
-          popup('history', tr('历史会话'))
+          openHistory()
           break
         case 'logout':
           show('login', 'logout')
@@ -1567,9 +1567,10 @@ function Page({ tools, linked, renderFactorySlot, workspaces, dock }) {
       readState.mark(row, true)
     move(project, id)
   }
-  async function manage(action, row) {
+  async function manage(action, row, quickArchive = false) {
     if (locked.current) return false
     const localOnly = action === 'delete' && row.resumable === false
+    const undo = action === 'archive' && quickArchive === true
     const question = localOnly
       ? tr('删除面板中的「') +
         row.title +
@@ -1581,7 +1582,7 @@ function Page({ tools, linked, renderFactorySlot, workspaces, dock }) {
             '」？这会删除本机 Codex 中的会话记录，无法撤销。项目文件会保留。',
           )
         : tr('归档「') + row.title + tr('」？解归档后才能查看和操作。')
-    if (action !== 'unarchive' && !(await confirmAction(question)))
+    if (action !== 'unarchive' && !undo && !(await confirmAction(question)))
       return false
     locked.current = true
     const token = ++ticket.current
@@ -1593,6 +1594,7 @@ function Page({ tools, linked, renderFactorySlot, workspaces, dock }) {
         id: row.id,
         localOnly,
         confirm: true,
+        ...(undo && { undo }),
       })
       if (token !== ticket.current) return false
       setData(result)
@@ -2245,6 +2247,9 @@ function Page({ tools, linked, renderFactorySlot, workspaces, dock }) {
     session?.updatedAt,
   ])
 
+  const workspace = useWorkspaceLayout(
+    !screen && !diff && !(timeline?.expanded && dock?.SessionProvider),
+  )
   function trigger(type, label, style, ...children) {
     const opened =
       menu?.key === type || (type === 'settings' && menu?.key === 'model')
@@ -2273,18 +2278,16 @@ function Page({ tools, linked, renderFactorySlot, workspaces, dock }) {
         title:
           type === 'tasks'
             ? [label, taskSummary].filter(Boolean).join(' · ')
-            : type === 'project'
-              ? current || label
-              : type === 'access'
-                ? accessLabel(write) + (busy ? tr(' · 下一轮生效') : '')
-                : type === 'usage'
-                  ? info.title
-                  : type === 'settings'
-                    ? settings.name +
-                      ' · ' +
-                      settings.strength +
-                      (busy ? tr(' · 下一条生效') : '')
-                    : label,
+            : type === 'access'
+              ? accessLabel(write) + (busy ? tr(' · 下一轮生效') : '')
+              : type === 'usage'
+                ? info.title
+                : type === 'settings'
+                  ? settings.name +
+                    ' · ' +
+                    settings.strength +
+                    (busy ? tr(' · 下一条生效') : '')
+                  : label,
         onClick: (e) =>
           setMenu(
             opened ? null : { key: type, label, target: e.currentTarget },
@@ -2292,22 +2295,21 @@ function Page({ tools, linked, renderFactorySlot, workspaces, dock }) {
       },
       ...children,
     )
-    return ['tasks', 'history'].includes(type)
-      ? tip(child.props.title, child)
-      : child
+    return type === 'tasks' ? tip(child.props.title, child) : child
   }
-  const projectPicker = trigger(
-    'project',
-    tr('切换项目'),
-    'cx-project',
-    icon('folder'),
-    h(
-      'span',
-      { className: 'cx-crop' },
-      projectLabel(current, data.projects) || tr('选择项目'),
-    ),
-    icon('chevron', 13),
-  )
+  function openHistory(hit) {
+    if (!workspace.wide) {
+      setMenu({
+        key: 'history',
+        label: tr('Codex工作区'),
+        target: workspace.opener.current,
+        hit,
+      })
+      return
+    }
+    setMenu(null)
+    workspace.open(hit)
+  }
   const header = h(
     'div',
     { className: 'cx-flex cx-bar', 'data-window-drag': '' },
@@ -2317,8 +2319,18 @@ function Page({ tools, linked, renderFactorySlot, workspaces, dock }) {
       h(CodexIcon, { size: 21 }),
       'Codex',
     ),
-    h('span', { className: 'cx-slash' }, '/'),
-    projectPicker,
+    current && h('span', { className: 'cx-slash' }, '/'),
+    current &&
+      h(
+        'span',
+        { className: 'cx-project cx-flex', title: current },
+        icon('folder'),
+        h(
+          'span',
+          { className: 'cx-crop' },
+          projectLabel(current, data.projects),
+        ),
+      ),
     h(
       'div',
       { className: 'cx-flex cx-actions' },
@@ -2367,7 +2379,6 @@ function Page({ tools, linked, renderFactorySlot, workspaces, dock }) {
           icon('files'),
           h('span', null, tr('差异')),
         ),
-      trigger('history', tr('历史会话'), '', icon('history', 18)),
       h(
         'button',
         {
@@ -2970,13 +2981,49 @@ function Page({ tools, linked, renderFactorySlot, workspaces, dock }) {
       ),
     ),
   )
+  const historyPopup = menu?.key === 'history'
+  const closeMenu = () => setMenu(null)
+  const historyPane = h(WorkspaceHistory, {
+    layout: workspace,
+    popup: historyPopup ? menu : null,
+    close: historyPopup ? closeMenu : workspace.close,
+    located: located?.search,
+    data: { ...data, list: taskList },
+    project: current,
+    recent,
+    session,
+    readState,
+    select,
+    pin,
+    manage,
+    manageIndexed,
+    request,
+    locate,
+    importThread: (row) => submit('import', row),
+    pending,
+    drafts,
+    hasImages: attachments.has,
+    pick: canBrowse
+      ? openFolder
+      : (event) =>
+          popup(
+            'group',
+            tr('选择项目组'),
+            workspace.opener.current || event.currentTarget,
+          ),
+  })
   const content = h(
     'div',
     {
       lang: language(),
+      ref: workspace.root,
       className: 'dscx' + (prefs.showUsage ? '' : ' cx-hide-usage'),
     },
-    h('style', null, css + diffCss + interactionCss + directoryPickerCss),
+    h(
+      'style',
+      null,
+      css + diffCss + interactionCss + directoryPickerCss + workspaceCss,
+    ),
     ui.Modal && h(Confirmations, { scope: key }),
     picking &&
       canBrowse &&
@@ -3025,6 +3072,13 @@ function Page({ tools, linked, renderFactorySlot, workspaces, dock }) {
       h(
         'div',
         { className: 'cx-workspace' },
+        historyPopup || !workspace.docked
+          ? h(WorkspaceOpener, {
+              layout: workspace,
+              expanded: historyPopup,
+              open: () => openHistory(),
+            })
+          : historyPane,
         h(
           'div',
           { className: 'cx-main' + (newPage ? ' cx-start' : '') },
@@ -3056,12 +3110,7 @@ function Page({ tools, linked, renderFactorySlot, workspaces, dock }) {
                     onClick: () =>
                       located.originId
                         ? select(current, located.originId)
-                        : setMenu({
-                            key: 'history',
-                            label: tr('历史会话'),
-                            target: anchors.current.history,
-                            hit: located.search,
-                          }),
+                        : openHistory(located.search),
                   },
                   icon('left', 14),
                   located.originId ? tr('返回分支') : tr('返回搜索'),
@@ -3358,12 +3407,7 @@ function Page({ tools, linked, renderFactorySlot, workspaces, dock }) {
               pending,
               select,
               readState,
-              all: (e) =>
-                setMenu({
-                  key: 'history',
-                  label: tr('历史会话'),
-                  target: e.currentTarget,
-                }),
+              all: () => openHistory(),
             }),
         ),
         !diff && timeline?.expanded && dock?.SessionProvider &&
@@ -3419,10 +3463,19 @@ function Page({ tools, linked, renderFactorySlot, workspaces, dock }) {
             close: () => review(''),
           }),
       ),
+    historyPopup &&
+      ui.useModalLayer &&
+      h('div', {
+        className: 'cx-ws-backdrop',
+        'aria-hidden': true,
+        onClick: closeMenu,
+      }),
+    historyPopup && h(Popup, { menu, close: closeMenu }, historyPane),
     menu &&
+      !historyPopup &&
       h(
         Popup,
-        { key: menu.key, menu, close: () => setMenu(null) },
+        { key: menu.key, menu, close: closeMenu },
         searching
           ? menu.reference
             ? h(ReferencePicker, {
@@ -3485,7 +3538,6 @@ function Page({ tools, linked, renderFactorySlot, workspaces, dock }) {
                     })
                     editor.current?.focus()
                   }),
-                recent,
                 tree: draft.tree,
                 openFolder: canBrowse && openFolder,
                 quota,
@@ -3524,14 +3576,8 @@ function Page({ tools, linked, renderFactorySlot, workspaces, dock }) {
                 },
                 navigate: (key, label) => setMenu({ ...menu, key, label }),
                 insert,
-                readState,
-                pin,
                 groups,
                 request,
-                locate,
-                importThread: (row) => submit('import', row),
-                manage,
-                manageIndexed,
                 change: (values) => {
                   if (
                     session &&

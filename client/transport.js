@@ -30,6 +30,8 @@ async function request(id, body, signal, poll = false, previous) {
         tr('未连接到 Codex 插件，请检查 DSH 服务'),
     )
   const result = await response.json()
+  if (['import', 'archive', 'unarchive', 'delete'].includes(body?.action))
+    for (const changed of historyChanges) changed(body.project)
   if (result.unchanged && known) result.messages = previous.messages
   return result
 }
@@ -54,7 +56,7 @@ function useSessionTransport({
   // The DSH conversation can start a task while this panel is idle.
   // Refresh the list as it opens, without waiting for the idle poll.
   useEffect(() => {
-    if (['tasks', 'history', 'project', 'group'].includes(menu?.key))
+    if (['tasks', 'history', 'group'].includes(menu?.key))
       refreshSnapshot((n) => n + 1)
   }, [menu?.key])
   useEffect(() => {

@@ -68,15 +68,12 @@ async function exercise(page, project) {
     .waitFor()
   await page.getByRole('button', { name: 'Codex', exact: true }).first().click()
   await checkProject(project)
-  await button('切换项目').click()
-  assert.equal(
-    await cx
-      .locator('.cx-overlay')
-      .getByText('unused', { exact: true })
-      .count(),
-    0,
-  )
-  await page.keyboard.press('Escape')
+  const pane = cx.getByRole('complementary', { name: 'Codex工作区' })
+  await pane
+    .getByRole('button', { name: path.basename(project), exact: true })
+    .waitFor()
+  assert.equal(await pane.getByText('unused', { exact: true }).count(), 0)
+  assert.equal(await button('切换项目').count(), 0)
   seen.stage = 'new conversation'
   await input.fill('保留原项目的草稿')
   await button('更多设置').click()
@@ -92,9 +89,8 @@ async function exercise(page, project) {
   assert.equal(await newTree.getAttribute('aria-checked'), 'false')
   await page.keyboard.press('Escape')
   seen.stage = 'DSH folder browser'
-  await button('切换项目').click()
   await shot('recent')
-  await button('打开文件夹').click()
+  await button('添加项目').click()
   await dialog.getByText('other project', { exact: true }).click()
   await dialog.locator('button:enabled').filter({ hasText: '打开' }).waitFor()
   await shot('directory')
@@ -122,8 +118,7 @@ async function exercise(page, project) {
   assert.equal(await input.inputValue(), '保留原项目的草稿')
   await page.setViewportSize(desktop)
   await page.emulateMedia({ colorScheme: 'light', reducedMotion: 'no-preference' })
-  await button('切换项目').click()
-  await button('打开文件夹').click()
+  await button('添加项目').click()
   await dialog.getByText('other project', { exact: true }).click()
   await dialog.getByRole('button', { name: '打开', exact: true }).click()
   await checkProject(other)
@@ -146,11 +141,7 @@ async function exercise(page, project) {
   await page.getByRole('menuitem').filter({ hasText: '默认工作区' }).click()
   await checkProject(project)
   assert.equal(await input.inputValue(), '保留原项目的草稿')
-  await button('切换项目').click()
-  await cx
-    .locator('.cx-overlay .cx-option')
-    .filter({ hasText: 'other project' })
-    .click()
+  await pane.getByRole('button', { name: 'other project', exact: true }).click()
   await checkProject(other)
   assert.equal(await input.inputValue(), '独立草稿')
   await button('更多设置').click()
@@ -200,7 +191,7 @@ async function exercise(page, project) {
   await input.press('Enter')
   await modal.getByRole('button', { name: '确认' }).click()
   await cx.getByText('已在工作树执行。', { exact: true }).first().waitFor()
-  const checkout = await button('切换项目').getAttribute('title')
+  const checkout = await cx.locator('.cx-bar .cx-project').getAttribute('title')
   assert.ok(checkout.startsWith(home + '/.codex/worktrees/'))
   assert.equal(
     git('-C', checkout, 'rev-parse', 'HEAD'),

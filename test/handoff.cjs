@@ -1101,7 +1101,7 @@ async function exercise(page, project, _url, cli) {
       assert.ok(await btn('整体只读验收').isDisabled())
       await btn('返回 Codex').click()
       await page.setViewportSize({ width: 1320, height: 860 })
-      await btn('历史会话').click()
+      await cx.locator('.cx-history-pane').waitFor()
       await cx.getByText('任务甲', { exact: true }).first().click()
       await cx.getByText('自动返工 0/1', { exact: false }).first().waitFor()
       return

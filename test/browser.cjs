@@ -377,7 +377,7 @@ async function exercise(page, project) {
       !(await cx.locator('.cx-comments').count()),
     'draft leaked to a new session',
   )
-  await button('历史会话').click()
+  await button('展开 · Codex工作区').click()
   await cx
     .locator('.cx-session-row .cx-option')
     .filter({ hasText: '修复 sum.js' })
@@ -408,7 +408,7 @@ async function exercise(page, project) {
   )
   await editor.fill('')
   stage = 'search and locate an older answer'
-  await button('历史会话').click()
+  await button('展开 · Codex工作区').click()
   await button('正文搜索').click()
   const bodyQuery = cx.getByRole('textbox', { name: '搜索提问和回答' })
   await bodyQuery.fill('已修改 sum.js')
@@ -508,7 +508,7 @@ async function exercise(page, project) {
   await send('/worktree')
   await button('进入').click()
   await cx.locator('.cx-welcome').waitFor()
-  await button('历史会话').click()
+  await button('展开 · Codex工作区').click()
   await cx
     .locator('.cx-session-row .cx-option')
     .filter({ hasText: '修复 sum.js' })
@@ -573,7 +573,7 @@ async function exercise(page, project) {
   await editor.fill('')
   console.log('PASS @ reference and selected excerpt isolation')
   stage = 'group, pin, mark unread and jump from tasks back to a branch'
-  await button('历史会话').click()
+  await button('展开 · Codex工作区').click()
   const title = '修复 sum.js 里求和的错误'
   const sessionRow = cx
     .locator('.cx-session-row')
@@ -584,7 +584,7 @@ async function exercise(page, project) {
   await button('标为未读 · ' + title).click()
   await button('标为已读 · ' + title).waitFor()
   await shot('organized')
-  const projectHeading = cx.locator('.cx-overlay button.cx-group-title')
+  const projectHeading = cx.locator('.cx-overlay .cx-project-head button[aria-expanded]')
   await projectHeading.click()
   await cx.locator('.cx-session-row').first().waitFor({ state: 'hidden' })
   await projectHeading.click()
@@ -599,7 +599,7 @@ async function exercise(page, project) {
     .first()
     .click()
   await done('已继续会话。')
-  await button('历史会话').click()
+  await button('展开 · Codex工作区').click()
   await sessionRow.hover()
   await button('标为未读 · ' + title).waitFor()
   await cx
@@ -693,7 +693,7 @@ async function exercise(page, project) {
   await shown('已解归档，可在「插件会话」中打开。')
   await button('返回 Codex').click()
   await cx.locator('.cx-welcome').waitFor()
-  await button('历史会话').click()
+  await button('展开 · Codex工作区').click()
   await cx
     .locator('.cx-session-row .cx-option')
     .getByText('验证方式与审批', { exact: true })
@@ -769,7 +769,7 @@ async function exercise(page, project) {
   await button('任务总览').click()
   await shown('待审批 1')
   await shown('待回答 1')
-  for (const name of ['历史会话', '任务总览']) {
+  for (const name of ['展开 · Codex工作区', '任务总览']) {
     const trigger = button(name)
     check(
       (await trigger.innerText()) === '' &&

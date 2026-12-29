@@ -132,7 +132,7 @@ async function exercise(page) {
   seen.stage = 'switch session'
   await cx.getByRole('button', { name: '新会话', exact: true }).first().click()
   await nav.waitFor({ state: 'detached' })
-  await cx.getByRole('button', { name: '历史会话', exact: true }).click()
+  await cx.locator('.cx-history-pane').waitFor()
   await cx
     .locator('.cx-session-row .cx-option')
     .filter({ hasText: turns[0][0] })
@@ -142,7 +142,7 @@ async function exercise(page) {
   await marks.nth(2).click()
   await cx.getByRole('button', { name: '新会话', exact: true }).first().click()
   await nav.waitFor({ state: 'detached' })
-  await cx.getByRole('button', { name: '历史会话', exact: true }).click()
+  await cx.locator('.cx-history-pane').waitFor()
   await cx
     .locator('.cx-session-row .cx-option')
     .filter({ hasText: turns[0][0] })
@@ -170,7 +170,7 @@ async function exercise(page) {
   await page.route('**/api/codex/older?*', (route) =>
     route.fulfill({ json: { messages: history, nextCursor: null } }),
   )
-  await cx.getByRole('button', { name: '历史会话', exact: true }).click()
+  await cx.locator('.cx-history-pane').waitFor()
   await cx
     .locator('.cx-session-row .cx-option')
     .filter({ hasText: turns[0][0] })
@@ -195,9 +195,15 @@ async function exercise(page) {
       document.querySelectorAll('.cx-reply').length < 35,
   )
   const by = (name) => cx.getByRole('button', { name, exact: true }).first()
+  await by('收起 · Codex工作区').click()
+  const floating = by('展开 · Codex工作区')
+  await floating.click({ trial: true })
+  const opener = await floating.boundingBox()
+  assert.ok(opener.y + opener.height <= (await nav.boundingBox()).y)
   await by('添加').click()
   await by('查找已加载消息').click()
   const find = cx.getByLabel('查找已加载消息', { exact: true })
+  assert.ok(opener.x + opener.width <= (await find.boundingBox()).x)
   await find.fill('历史回答 ')
   await cx.getByText('1 / 40', { exact: true }).waitFor()
   await find.press('Shift+Enter')

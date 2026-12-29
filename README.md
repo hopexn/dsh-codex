@@ -33,7 +33,7 @@ Open **Codex** in the DeepSeek Harness (DSH) sidebar to work directly in a proje
    plugin_manager { action: "install_bundle", target: "/path/to/dsh_codex" }
    ```
 
-3. Restart DSH and open **Codex** in the sidebar. Choose **Select project → Open folder** or pick a workspace above the new chat composer.
+3. Restart DSH and open **Codex** in the sidebar. In **Codex workspaces**, select a project by name or click **+** to add one. If the pane is collapsed, click the floating sidebar icon at the upper left of the chat.
 4. If needed, use `/login`. Try `/review` to review uncommitted changes. To let Codex edit files, open `/permissions` and select **Allow project edits**.
 
 When updating a plugin loaded from a local directory, wait for active tasks to finish and restart DSH so the panel and host service run the same version.
@@ -44,9 +44,9 @@ When updating a plugin loaded from a local directory, wait for active tasks to f
 
 ### Choose a project and permissions
 
-The project picker lists available projects you have opened in Codex. The browser remembers the last 50 project paths. **Open folder** uses the DSH directory picker and adds or reuses a workspace. Cancelling preserves the chat and draft. On older hosts, add a workspace from the DSH sidebar first. A configured `projects` list restricts which directories you can select.
+**Codex workspaces** lists available projects you have opened in Codex. Click a project name to switch projects. The title bar displays the current project. The browser remembers the last 50 project paths. Click **+** beside the pane title to add or reuse a workspace through the DSH directory picker. Cancelling preserves the chat and draft. On older hosts, add a workspace from the DSH sidebar first. A configured `projects` list restricts which directories you can select.
 
-Each project has its own draft. At a Git repository root, open **…** beside the project selector to use an existing worktree or start one from a local branch. Choosing another branch selects a new worktree. Enable project edits and confirm creation on the first send. If the branch has moved, select it again.
+Each project has its own draft. At a Git repository root, open **…** beside the project selector above the composer to use an existing worktree or start one from a local branch. Choosing another branch selects a new worktree. Enable project edits and confirm creation on the first send. If the branch has moved, select it again.
 
 [Branch and worktree menu](docs/project-options.png)
 
@@ -172,7 +172,7 @@ Select a registered local workspace in the main DSH chat. For example, start wit
 
 > Ask Codex to fix the issues we confirmed and add tests. Check the final diff and test results yourself.
 
-The main chat can continue other work. In **Codex → Chat history**, filter for DSH tasks or search by the latest task ID. Open a chat for live output, changes, and questions needing a human answer. Click the short ID in the header to copy the full ID.
+The main chat can continue other work. In **Codex → Codex workspaces**, filter for DSH tasks or search by the latest task ID. Open a chat for live output, changes, and questions needing a human answer. Click the short ID in the header to copy the full ID.
 
 [Review result in DSH](docs/dsh-chat.png) · [Delegated chat in Codex](docs/delegation.png)
 
@@ -221,12 +221,14 @@ Open **Reports** in the task sidebar. Reports use the main DSH chat's model and 
 
 ## Chat history
 
-Open **Chat history → Plugin chats** to filter by title or path. Collapse project groups and pin important chats at the top. Hover over a row or focus it to reveal actions. Touch devices show them directly. Reading the latest message clears the unread indicator, which is stored in the current browser.
+On wide screens, **Codex workspaces** docks chat history on the left inside Codex. Collapse it from the pane header and reopen it with the floating sidebar icon at the upper left of the chat. On narrow screens and older DSH versions, the same icon opens a workspace popup. On supported hosts, hover over a project for active and archived chats. A spinner marks projects with running tasks.
+
+In **Codex workspaces → Plugin chats**, filter by title or path. Click the folder icon beside a project to expand or collapse its chats. Pin important chats at the top. Hover over a row or focus it to reveal actions. Touch devices show them directly. Reading the latest message clears the unread indicator, which is stored in the current browser.
 
 - **Import.** **Project CLI** lists local history in the same directory, querying up to 50 chats at a time and filtering out chats already indexed. Load older entries in the list or the transcript. Newly imported chats are read-only. Reopening a known chat preserves its permissions.
 - **Search.** **Search content → This chat** searches questions and replies, including unloaded turns, with up to 30 hits per page. **This project** shows one match per unarchived chat in the same directory visible to the current CLI account. Open a snippet to jump to the turn. Unindexed chats are imported read-only. Search requires CLI support and makes no model calls.
 - **Fork or resend.** Choose **Edit and resend** on the last eligible text-only question to create a fork while preserving the original. Editing the first turn starts a new chat. You can also fork from a reply or start a read-only side chat. Follow **View source turn** to the original exchange or **Back to main chat** to the latest message while the original remains indexed.
-- **Archive.** Choose **… → Archive** in either list. Archived chats disappear from recent chats, history, search, and references. The panel checks CLI archive state when opening the panel and history. **Settings → Archived chats** shows titles and dates without message previews. Restoring a chat resets it to read-only.
+- **Archive.** Choose **… → Archive** in either list. The docked pane also has an archive button on each idle chat and offers **Undo** in the notification. Archived chats are hidden by default and excluded from content search and references. The filter beside the search field can include archived chats or show only those chats. Restore a chat in the list, in a project hover card, or under **Settings → Archived chats**. Restoring a chat resets it to read-only.
 - **Delete.** Use `/delete` or the row menu and verify the title. Deleting a local CLI thread is permanent and leaves project files unchanged. Cloud tasks and entries without local threads are removed only from the panel. Restore archived chats first, stop active work, and resolve pending messages. Archiving and deletion require App Server mode. Local deletion also needs CLI support for `thread/delete`.
 
 [Chat actions](docs/session-actions.png) · [Quoting a selection](docs/reference.png) · [Groups and pins](docs/organized.png) · [Search](docs/body-search.png) · [Located turn](docs/located.png)
@@ -493,6 +495,7 @@ Set `TEST_DSH` per suite. The `browser`, `settings`, `tool-timeline`, and `dsh-a
 | `node test/native-sidebar.cjs` | File and terminal shortcuts, native tree drag and context menu references, terminal commands, tab reuse, drafts, and returning to DSH. |
 | `node test/plan-questions.cjs` | Native question cards, single-choice navigation, skipping, IME, draft recovery, answer review, stop behavior, narrow dark layout, and automatic exit from plan mode. |
 | `node test/language.cjs` | Eight languages, following or overriding DSH, draft retention, persisted settings, and effort labels. |
+| `node test/workspace.cjs` | Static project title, collapse and floating reopen controls, project switching and grouping, content search, running tasks, archive filters, undo, hover restore, keyboard and IME input, project drafts, and narrow dark layout. |
 | `node test/project-picker.cjs` | Folder selection and cancellation, recent projects, workspace switching, draft isolation, branches, and worktree creation on first send. |
 | `node test/instructions.cjs` | Read-only viewing, editing, preview, selection, creation, save conflicts, discard confirmation, IME, narrow dark layout, and chat drafts. |
 | `node test/turn-navigation.cjs` | Previews, keyboard jumps, draft reload and removal, windowed replies, search, and scroll position across eight CLI turns and 40 simulated older turns. |

@@ -60,6 +60,7 @@ const nativeIcons = {
   external: 'RightUp',
   terminal: 'Terminal',
   folder: 'FolderOpen',
+  panelLeft: 'PanelLeft',
   chevron: 'ChevronDown',
   right: 'ChevronRight',
   left: 'ChevronLeft',
@@ -227,7 +228,7 @@ function HistoryTabs({ value, change, children }) {
   const id = useId()
   const items = [tr('插件会话'), tr('正文搜索'), tr('本项目 CLI')].map(
     (label, i) => ({
-      label,
+      label: h('span', { className: 'cx-crop', title: label }, label),
       value: String(i),
       id: id + '-tab-' + i,
       panelId: id + '-body',
@@ -277,6 +278,7 @@ const glyphs = {
     'M5 4h14a3 3 0 0 1 3 3v10a3 3 0 0 1-3 3H5a3 3 0 0 1-3-3V7a3 3 0 0 1 3-3 M7 9l3 3-3 3m6 0h4',
   folder:
     'M3 8V6a2 2 0 0 1 2-2h4l3 3h7a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8h8',
+  panelLeft: 'M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2ZM9 3v18',
   chevron: 'm6 9 6 6 6-6',
   insert: 'M18 6 6 18M6 7v11h11',
   right: 'm9 6 6 6-6 6',
@@ -317,6 +319,7 @@ const glyphs = {
 function icon(name, size = 17) {
   const native =
     {
+      folderClosed: ui.IconFolderCloseRegular,
       readOnly: ui.PermissionIconReadOnlyRegular,
       workspaceWrite: ui.PermissionIconWorkspaceWriteRegular,
       autoReview: ui.PermissionIconAutoReviewRegular,
@@ -326,6 +329,7 @@ function icon(name, size = 17) {
   if (native) return h(native, { size, 'aria-hidden': true })
   name =
     {
+      folderClosed: 'folder',
       readOnly: 'shield',
       workspaceWrite: 'pencil',
       autoReview: 'chat',

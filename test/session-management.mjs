@@ -106,6 +106,7 @@ test(
     const [ref] = (await call({ action: 'referenceHistory' })).threads
     const archived = await call({ action: 'archive', id: a.id, confirm: true })
     assert.deepEqual(archived.list, [])
+    assert.equal(archived.undoArchive, undefined)
     await call({ action: 'import', id: b.id }, 400)
     await call({ action: 'referenceMessages', id: ref.id }, 400)
     assert.deepEqual(await history(), [])
@@ -139,7 +140,23 @@ test(
     })
     assert.deepEqual(restored.messages, [])
     assert.equal(restored.list[0].write, false)
-    const key = restored.list[0].id
+    const quick = await call({
+      action: 'archive',
+      id: restored.list[0].id,
+      confirm: true,
+      undo: true,
+    })
+    assert.equal(quick.list.length, 0)
+    assert.ok(quick.undoArchive)
+    assert.notEqual(quick.undoArchive, restored.list[0].id)
+    const undo = { action: 'unarchive', id: quick.undoArchive, confirm: true }
+    await call({ ...undo, project: '/' }, 400)
+    await call({ ...undo, action: 'import' }, 400)
+    const undone = await call(undo)
+    assert.deepEqual(undone.messages, [])
+    assert.equal(undone.list[0].write, false)
+    await call(undo, 400)
+    const key = undone.list[0].id
     assert.equal(
       (await call(null, 200, '?id=' + key)).messages.at(-1).text,
       'private answer',

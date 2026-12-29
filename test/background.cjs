@@ -82,7 +82,7 @@ async function exercise(page) {
         .getByRole('button', { name: 'Codex', exact: true })
         .first()
         .click()
-      await button('历史会话').click()
+      await cx.locator('.cx-history-pane').waitFor()
       await cx
         .locator('.cx-session-row .cx-option')
         .filter({ hasText: title })
@@ -92,7 +92,7 @@ async function exercise(page) {
     await cx.locator('.cx-result').getByText('已完成').waitFor()
     seen.stage = 'archive with unsent image ' + i
     await attach()
-    await button('历史会话').click()
+    await cx.locator('.cx-history-pane').waitFor()
     await cx
       .locator('.cx-session-row')
       .filter({ hasText: title })

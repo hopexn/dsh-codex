@@ -586,14 +586,31 @@ function BodySearch({
   )
 }
 
-function HistoryList({ project, archived, importThread, manage }) {
-  const [query, setQuery] = useState('')
+const historyChanges = new Set()
+// The sidebar and Settings use the same opaque handles and cursor rules.
+function useHistoryPage(project, archived) {
   const [reload, refresh] = useState(0)
-  const [notice, setNotice] = useState('')
-  const [working, setWorking] = useState(false)
   const [historyData, setHistoryData] = useState(null)
   const [pageCursor, setPageCursor] = useState('')
   const [paging, setPaging] = useState(false)
+  function reset() {
+    setPageCursor('')
+    setHistoryData(null)
+    refresh((n) => n + 1)
+  }
+  useEffect(() => {
+    if (!project) {
+      setPageCursor('')
+      setHistoryData(null)
+      setPaging(false)
+      return
+    }
+    const changed = (path) => {
+      if (path === project) reset()
+    }
+    historyChanges.add(changed)
+    return () => historyChanges.delete(changed)
+  }, [project])
   useEffect(() => {
     if (!project) return
     const controller = new AbortController()
@@ -635,7 +652,14 @@ function HistoryList({ project, archived, importThread, manage }) {
       })
     return () => controller.abort()
   }, [archived, project, pageCursor, reload])
+  return { historyData, paging, setPageCursor, reset }
+}
 
+function HistoryList({ project, archived, importThread, manage }) {
+  const [query, setQuery] = useState('')
+  const [notice, setNotice] = useState('')
+  const [working, setWorking] = useState(false)
+  const { historyData, paging, setPageCursor } = useHistoryPage(project, archived)
   const label = archived ? tr('搜索归档标题') : tr('搜索本机 CLI 会话')
   const rows = (historyData?.threads || []).filter((s) =>
     s.title.toLowerCase().includes(query.toLowerCase().trim()),
@@ -653,9 +677,6 @@ function HistoryList({ project, archived, importThread, manage }) {
             delete: tr('会话已删除。'),
           }[action],
         )
-        setPageCursor('')
-        setHistoryData(null)
-        refresh((n) => n + 1)
       }
     } catch (e) {
       setNotice(e.message)
@@ -764,6 +785,7 @@ function HistoryList({ project, archived, importThread, manage }) {
 }
 
 function Options({
+  workspace,
   discardDraft,
   findHere,
   recent,
@@ -922,9 +944,7 @@ function Options({
     ? tr('搜索会话、项目或任务 ID')
     : history
       ? tr('搜索会话或项目')
-      : menu.key === 'project'
-        ? tr('搜索最近项目')
-        : tr('搜索项目组')
+      : tr('搜索项目组')
   const matches = (text) =>
     text.toLowerCase().includes(query.toLowerCase().trim())
   const choices = history
@@ -940,10 +960,7 @@ function Options({
             ].join(' '),
           ),
       )
-    : (menu.key === 'project'
-        ? openedProjects(data, recent)
-        : data.projects
-      )
+    : data.projects
         .filter(matches)
         .map((path) =>
           option(
@@ -1007,6 +1024,7 @@ function Options({
         })
       : textSearch
         ? h(BodySearch, {
+            key: JSON.stringify([project, session?.id]),
             session,
             project,
             projects: data.projects,
@@ -1024,6 +1042,12 @@ function Options({
               value: query,
               onChange: (e) => setQuery(e.target.value),
             }),
+            workspace?.quick &&
+              !delegatedOnly &&
+              atom(WorkspaceFilter, {
+                value: workspace.filter,
+                change: workspace.chooseFilter,
+              }),
             canFilter &&
               h(
                 'button',
@@ -1041,42 +1065,31 @@ function Options({
           ),
     local
       ? null
-      : choices.length
-        ? history && !local
+      : choices.length || (history && !delegatedOnly)
+        ? history
           ? h(SessionGroups, {
               rows: choices,
+              workspace: {
+                ...workspace,
+                query: query.trim().toLowerCase(),
+                projects: delegatedOnly ? [] : openedProjects(data, recent),
+                filter: delegatedOnly ? 'default' : workspace.filter,
+              },
               data,
               select,
               session,
               readState,
               pin,
               manage: manageIndexed,
-              key: query.trim().toLowerCase(),
             })
           : choices
         : h(
             'div',
             { className: 'cx-empty' },
-            query || (canFilter && delegatedOnly)
+            query || delegatedOnly
               ? tr('没有匹配的结果')
-              : history
-                ? tr('还没有会话')
-                : menu.key === 'project'
-                  ? tr('还没有打开过的项目')
-                  : tr('请先在 DSH 中添加本机项目'),
+              : tr('请先在 DSH 中添加本机项目'),
           ),
-    menu.key === 'project' &&
-      !openFolder &&
-      h(
-        'button',
-        {
-          type: 'button',
-          className: 'cx-option cx-open-folder',
-          onClick: () => navigate('group', tr('选择项目组')),
-        },
-        icon('folder', 16),
-        tr('选择其他项目'),
-      ),
     !history &&
       openFolder &&
       h(

@@ -160,9 +160,9 @@ async function checkHostFonts(page, cx, input) {
 async function checkMobileHeader(page, cx, input, shot) {
   const desktop = page.viewportSize()
   const opener = page.locator('[data-sidebar-opener]')
-  const picker = cx.getByRole('button', { name: '切换项目' })
-  const name = picker.locator('.cx-crop')
-  const draft = '切换项目菜单时保留中文草稿'
+  const picker = cx.getByRole('button', { name: '展开 · Codex工作区' })
+  const name = cx.locator('.cx-bar .cx-project .cx-crop')
+  const draft = '展开工作区时保留中文草稿'
   await input.fill(draft)
   await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' })
   for (const width of [392, 320, 480, 740]) {
@@ -184,8 +184,10 @@ async function checkMobileHeader(page, cx, input, shot) {
       sidebar,
     )
     assert.ok(aligned, width + 'px 顶栏应与侧栏开关同行且互不重叠')
-    if (width === 320) assert.ok(await name.isHidden())
-    if (width === 480) assert.ok(await name.isVisible())
+    const project = await name.boundingBox()
+    const actions = await cx.locator('.cx-bar .cx-actions').boundingBox()
+    assert.ok(project && project.x >= sidebar.x + sidebar.width)
+    assert.ok(project.x + project.width <= actions.x)
     if (process.env.TEST_SCREENSHOTS) {
       await page.mouse.move(width / 2, 100)
       await shot('header-' + width, { x: 0, y: 0, width, height: 54 })
@@ -199,7 +201,7 @@ async function checkMobileHeader(page, cx, input, shot) {
       await picker.click({ trial: true })
       await input.dispatchEvent('keydown', { key: 'Enter', isComposing: true })
       await picker.press('Enter')
-      const menu = cx.getByRole('dialog', { name: '切换项目' })
+      const menu = cx.getByRole('dialog', { name: 'Codex工作区' })
       await menu.waitFor()
       await page.keyboard.press('Escape')
       await menu.waitFor({ state: 'hidden' })
@@ -303,7 +305,7 @@ async function exercise(page, project) {
   assert.equal(await cx.locator('.cx-attachments img').count(), 0)
   await drag.dispose()
   seen.stage = 'history'
-  await by('历史会话').click()
+  await cx.locator('.cx-history-pane').waitFor()
   await by('正文搜索', 'tab').click()
   await cx.getByRole('tabpanel', { name: '正文搜索' }).waitFor()
   await by('插件会话', 'tab').click()
@@ -486,6 +488,11 @@ async function exercise(page, project) {
   await by('批注内容', 'textbox').fill('测试')
   for (const width of [320, 390]) {
     await page.setViewportSize({ width, height: 800 })
+    const toggle = by('展开 · Codex工作区')
+    await toggle.click({ trial: true })
+    const opener = await toggle.boundingBox()
+    const diff = await cx.locator('.cx-diff').boundingBox()
+    assert.ok(opener.y + opener.height <= diff.y)
     await checkButtonRow(cx.locator('.cx-comment-editor'), '取消', '保存批注')
     await shot('comment-' + width)
   }
@@ -514,7 +521,7 @@ async function exercise(page, project) {
     await route.fulfill({ response, json })
   })
   await by('新会话').click()
-  await by('历史会话').click()
+  await cx.locator('.cx-history-pane').waitFor()
   await cx
     .locator('.cx-session-row .cx-option')
     .filter({ hasText: '检查 sum.js' })

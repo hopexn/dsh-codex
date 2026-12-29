@@ -52,12 +52,11 @@ html:not([data-platform]) [data-sidebar-drawer] [data-global-panel] .dscx .cx-ba
 .dscx .cx-actions .cx-top span:not(.cx-dot) { display:none }
 .dscx .cx-native { display:flex; align-items:center; gap:2px; padding-left:7px; margin-left:5px; border-left:1px solid var(--line) }
 .dscx .cx-native:empty {display:none}
-.dscx .cx-bar .cx-project { flex-shrink:1; overflow:hidden }
-/* Reserve 50px for the picker, gaps and divider when all ten actions
-   are present. The label responds to the actual remaining width. */
+.dscx .cx-bar .cx-project { flex-shrink:1; overflow:hidden; margin-inline-start:6px }
+/* Let the title shrink before taking space from the toolbar. */
 @container cxbar (max-width:530px) {
   .dscx .cx-bar :is(.cx-brand,.cx-slash) {display:none}
-  .dscx .cx-bar .cx-project {container:cxproject / inline-size; flex:1; max-width:200px; padding-inline:3px; gap:2px; justify-content:flex-start}
+  .dscx .cx-bar .cx-project {container:cxproject / inline-size; flex:1; max-width:200px; margin:0; gap:4px}
   .dscx .cx-bar .cx-actions {gap:0}
   .dscx .cx-bar .cx-actions button {width:clamp(24px,10cqw - 5px,32px); height:32px; padding:0}
   .dscx .cx-native {gap:0;padding-left:4px;margin-left:3px}
@@ -65,11 +64,11 @@ html:not([data-platform]) [data-sidebar-drawer] [data-global-panel] .dscx .cx-ba
 @container cxbar (max-width:280px) {
   .dscx .cx-native {padding-left:0;margin-left:0;border:0}
 }
-@container cxproject (max-width:84px) {
-  .dscx .cx-project .cx-crop {display:none}
+@container cxproject (max-width:96px) {
+  .dscx .cx-project svg {display:none}
 }
-@container cxproject (max-width:32px) {
-  .dscx .cx-project svg:last-child {display:none}
+@container cxproject (max-width:42px) {
+  .dscx .cx-project .cx-crop {display:none}
 }
 .dscx button.cx-new { background:var(--ink); border-radius:11px; padding:8px 13px; color:var(--base); margin-left:5px }
 .dscx button.cx-new:enabled:hover {background:color-mix(in srgb,var(--ink) 84%,var(--base));color:var(--base)}
@@ -245,12 +244,12 @@ html:not([data-platform]) [data-sidebar-drawer] [data-global-panel] .dscx .cx-ba
 .dscx .cx-overlay { position:absolute; z-index:4; overflow:auto; padding:7px; border-radius:15px; background:var(--card); border:1px solid var(--line); box-shadow:0 10px 38px #121b3e1a,0 2px 6px #121b3e0a; scrollbar-width:thin; overscroll-behavior:contain }
 .dscx .cx-overlay[data-menu-material] { background:transparent; border-radius:var(--dsw-radius-lg,15px) }
 .dscx .cx-overlay strong { font-weight:540 }
-.dscx .cx-overlay small { display:block; color:var(--muted); font-size:inherit; margin-top:2px }
-.dscx .cx-overlay .cx-search { margin:0 4px 6px; padding:8px 5px; border-bottom:1px solid var(--line); color:var(--muted) }
+.dscx :is(.cx-overlay,.cx-history-pane) small { display:block; color:var(--muted); font-size:inherit; margin-top:2px }
+.dscx :is(.cx-overlay,.cx-history-pane) .cx-search { margin:0 4px 6px; padding:8px 5px; border-bottom:1px solid var(--line); color:var(--muted) }
 .dscx .cx-host-input { flex:1; min-width:0 }
 .dscx .cx-host-input>span { width:100%; box-sizing:border-box }
-.dscx .cx-overlay .cx-search:has(.cx-host-input) { padding:6px 0; border:0 }
-.dscx .cx-overlay .cx-search:has(.cx-host-input)>svg { display:none }
+.dscx :is(.cx-overlay,.cx-history-pane) .cx-search:has(.cx-host-input) { padding:6px 0; border:0 }
+.dscx :is(.cx-overlay,.cx-history-pane) .cx-search:has(.cx-host-input)>svg { display:none }
 .dscx .cx-search input { flex:1; color:var(--ink) }
 .dscx .cx-option { width:100%; padding:10px; justify-content:flex-start; gap:11px }
 .dscx .cx-option>span:first-of-type { flex:1; min-width:0; display:block }

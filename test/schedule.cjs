@@ -38,6 +38,9 @@ async function exercise(page) {
   await open()
   await task.or(button('追加到 DSH 草稿')).first().waitFor()
   if (await task.isVisible()) {
+    // A restored draft can be visible while the project is still loading.
+    // Wait for the editor to accept focus before sending the keyboard event.
+    await task.click()
     assert.equal(await task.inputValue(), '/schedule ' + text)
     await task.press('Enter')
   }

@@ -108,11 +108,6 @@ const interactionCss = `
 .dscx .cx-group-title time,.dscx .cx-search-hit time { margin-left:auto; font-weight:400; color:var(--muted) }
 .dscx .cx-task-group + .cx-task-group,.dscx .cx-project-group + .cx-project-group { margin-top:6px }
 .dscx .cx-task-group .cx-group-title { color:var(--muted); font-size:.93em; font-weight:500; min-height:26px }
-.dscx button.cx-group-title[aria-expanded] { background:none }
-.dscx .cx-group-title > svg { color:var(--muted) }
-.dscx .cx-project-group:has([aria-current=true]) .cx-group-title > svg:first-child { color:var(--dsw-alias-state-business-primary,var(--accent)) }
-.dscx .cx-group-title[aria-expanded=true] > svg:nth-child(2),
-.dscx .cx-group-title[aria-expanded=false] > svg:first-child { display:none }
 .dscx .cx-session-row { gap:1px; padding-right:4px; border-radius:var(--row-radius) }
 .dscx :is(.cx-session-row,.cx-task-group) .cx-option {
   flex:1; gap:8px; padding:5px 9px; min-height:32px; border-radius:var(--row-radius); color:var(--ink); outline-offset:-2px
@@ -123,15 +118,13 @@ const interactionCss = `
 .dscx :is(.cx-session-row,.cx-task-group) .cx-option small { flex:none; margin:0 0 0 auto; font-size:.92em; max-width:40% }
 .dscx :is(.cx-session-row,.cx-task-group) time,.dscx .cx-group-title time { display:flex; align-items:center; gap:6px; font-size:.92em; font-variant-numeric:tabular-nums }
 .dscx .cx-session-row time .cx-dot { margin:0 }
-.dscx button.cx-group-title:enabled:hover,.dscx .cx-session-row:is(:hover,:focus-within,:has([aria-current=true],.cx-session-actions)),
+.dscx .cx-session-row:is(:hover,:focus-within,:has([aria-current=true],.cx-session-actions)),
 .dscx .cx-task-group button.cx-option:is(:hover,[aria-current=true]) { background:var(--row-hover) }
 .dscx .cx-session-row button.cx-option:is(:hover,[aria-current=true]) { background:none }
 .dscx .cx-session-row:has(.cx-session-actions) :is(.cx-flag[aria-pressed],.cx-option small,.cx-option time,.cx-option>svg) { display:none }
 @media (hover:hover) {
-  .dscx .cx-group-title[aria-expanded=true]:is(:hover,:focus-visible)>svg:first-child,
   .dscx .cx-session-row:not(:hover,:focus-within,:has(.cx-session-actions)) .cx-flag,
   .dscx .cx-session-row:is(:hover,:focus-within) time { display:none }
-  .dscx .cx-group-title[aria-expanded=true]:is(:hover,:focus-visible)>svg:nth-child(2) { display:block }
 }
 @media (hover:none) {
   .dscx .cx-session-row time { display:none }
@@ -382,6 +375,7 @@ function useAttachments(viewKey, disabled, setError) {
     add,
     images: selected.map((item) => item.src).filter(Boolean),
     loading,
+    has: (id) => entries.some((item) => item.key === id),
     discard: (id) =>
       setEntries((old) => old.filter((item) => item.key !== id)),
     clear: () =>

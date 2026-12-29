@@ -173,7 +173,7 @@ async function exercise(page, project) {
   await page.getByRole('button', { name: 'Codex', exact: true }).click()
   const cx = page.locator('.dscx')
   const button = (name) => cx.getByRole('button', { name, exact: true }).first()
-  await button('历史会话').click()
+  await button('展开 · Codex工作区').click()
   await button('仅看 DSH 委派').click()
   await cx.getByRole('textbox', { name: /搜索会话.*任务 ID/ }).fill(taskId)
   await cx

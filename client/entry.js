@@ -49,6 +49,7 @@ window.__ModuleLoader__.load({
     // @include sidebar
     // @include native
     // @include transport
+    // @include workspace
     // @include page
     // @include i18n
 

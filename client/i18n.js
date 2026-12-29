@@ -2,6 +2,16 @@
 // Columns follow the language selector: en, ja, es, fr, de, ru, pt.
 // prettier-ignore
 const translations = {
+  'Codex工作区': ['Codex workspaces', 'Codex ワークスペース', 'Espacios de trabajo de Codex', 'Espaces de travail Codex', 'Codex-Arbeitsbereiche', 'Рабочие области Codex', 'Espaços de trabalho do Codex'],
+  '添加项目': ['Add project', 'プロジェクトを追加', 'Añadir proyecto', 'Ajouter un projet', 'Projekt hinzufügen', 'Добавить проект', 'Adicionar projeto'],
+  '筛选会话': ['Filter chats', 'チャットを絞り込む', 'Filtrar chats', 'Filtrer les discussions', 'Chats filtern', 'Фильтр чатов', 'Filtrar conversas'],
+  '隐藏已归档': ['Hide archived', 'アーカイブ済みを非表示', 'Ocultar archivados', 'Masquer les discussions archivées', 'Archivierte ausblenden', 'Скрыть архивные', 'Ocultar arquivadas'],
+  '全部对话（显示已归档）': ['All chats (show archived)', 'すべてのチャット（アーカイブ済みを含む）', 'Todos los chats (incluidos los archivados)', 'Toutes les discussions (archives incluses)', 'Alle Chats (inklusive archivierter)', 'Все чаты (включая архивные)', 'Todas as conversas (incluindo arquivadas)'],
+  '仅显示已归档': ['Archived only', 'アーカイブ済みのみ', 'Solo archivados', 'Archives uniquement', 'Nur archivierte', 'Только архивные', 'Apenas arquivadas'],
+  '活跃对话': ['Active chats', 'アクティブなチャット', 'Chats activos', 'Discussions actives', 'Aktive Chats', 'Активные чаты', 'Conversas ativas'],
+  '已归档': ['Archived', 'アーカイブ済み', 'Archivados', 'Archives', 'Archiviert', 'В архиве', 'Arquivadas'],
+  '已解归档。': ['Chat unarchived.', 'チャットのアーカイブを解除しました。', 'Chat desarchivado.', 'Discussion désarchivée.', 'Chat wiederhergestellt.', 'Чат восстановлен из архива.', 'Conversa desarquivada.'],
+  '请先处理此会话的草稿再归档。': ['Send or clear the draft before archiving this chat.', 'アーカイブする前に下書きを送信または消去してください。', 'Envía o borra el borrador antes de archivar este chat.', 'Envoyez ou effacez le brouillon avant d’archiver cette discussion.', 'Sende oder lösche vor dem Archivieren den Entwurf.', 'Перед архивацией отправьте или удалите черновик.', 'Envie ou limpe o rascunho antes de arquivar esta conversa.'],
   '选择结束日期': ['Select an end date'],
   '选择开始日期': ['Select a start date'],
   '下个月': ['Next month'],

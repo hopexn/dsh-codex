@@ -325,6 +325,7 @@ function SessionActions({ row, manage }) {
 }
 
 function SessionGroups({
+  workspace,
   rows,
   data,
   select,
@@ -344,36 +345,46 @@ function SessionGroups({
     if (!groups.has(row.project)) groups.set(row.project, [])
     groups.get(row.project).push(row)
   }
+  for (const path of workspace.projects) {
+    if (
+      !groups.has(path) &&
+      (!workspace.query ||
+        path.toLowerCase().includes(workspace.query) ||
+        workspace.filter !== 'default')
+    )
+      groups.set(path, [])
+  }
+  if (!groups.size)
+    return h(
+      'div',
+      { className: 'cx-empty' },
+      workspace.query ? tr('没有匹配的结果') : tr('还没有打开过的项目'),
+    )
   return [...groups].map(([path, sessions]) => {
     const closed = collapsed.includes(path)
-    const count = sessions.filter(readState.unread).length
     return h(
-      'section',
-      { key: path, className: 'cx-project-group' },
-      h(
-        'button',
-        {
-          type: 'button',
-          className: 'cx-group-title',
-          title: path,
-          'aria-expanded': !closed,
-          onClick: () =>
-            setCollapsed((old) =>
-              closed ? old.filter((p) => p !== path) : [...old, path],
-            ),
-        },
-        icon('folder', 16),
-        icon(closed ? 'right' : 'chevron', 16),
-        h(
-          'span',
-          { className: 'cx-crop' },
-          projectLabel(path, data.projects),
-        ),
-        count > 0 &&
-          h('span', { className: 'cx-running' }, count + tr(' 未读')),
-        h('time', null, sessions.length),
-      ),
+      SessionProject,
+      {
+        key: path,
+        path,
+        name: projectLabel(path, data.projects),
+        closed,
+        toggle: () =>
+          setCollapsed((old) =>
+            closed ? old.filter((p) => p !== path) : [...old, path],
+          ),
+        count:
+          workspace.filter === 'only'
+            ? 0
+            : sessions.filter(readState.unread).length,
+        sessions,
+        active: workspace.query
+          ? data.list.filter((s) => s.project === path)
+          : sessions,
+        workspace,
+      },
       !closed &&
+        workspace.filter !== 'only' &&
         sessions.map((s) => {
           const unread = readState.unread(s)
           const parent = byId.get(s.parentId)
@@ -454,6 +465,21 @@ function SessionGroups({
               },
               icon('pin', 15),
             ),
+            workspace.quick &&
+              s.resumable &&
+              !workspaceRunning(s) &&
+              !s.queueCount &&
+              h(
+                'span',
+                { className: 'cx-flag' },
+                workspaceAction(
+                  tr('归档'),
+                  s.title,
+                  icon('archive', 15),
+                  () => workspace.quick(s),
+                  workspace.pending,
+                ),
+              ),
             !data.legacy && h(SessionActions, { row: s, manage }),
           )
         }),
@@ -549,9 +575,60 @@ function RecentSessions({ data, pending, select, all, readState }) {
   )
 }
 
+function navigateRows(e, key) {
+  if (
+    e.nativeEvent.isComposing ||
+    e.keyCode === 229 ||
+    e.altKey ||
+    e.metaKey ||
+    e.ctrlKey ||
+    e.shiftKey
+  )
+    return
+  const selector = {
+    add: 'button:enabled',
+    model: '.cx-model-list button:enabled',
+    group: '.cx-option:enabled',
+    git: '.cx-option:enabled',
+    history: '.cx-option:enabled',
+    tasks: '.cx-option:enabled',
+    access: '.cx-option:enabled',
+  }[key]
+  if (!selector || !['ArrowUp', 'ArrowDown', 'Enter'].includes(e.key)) return
+  const search = e.target.matches('.cx-search input')
+  if (!search && !e.target.matches(selector)) return
+  const rows = Array.from(e.currentTarget.querySelectorAll(selector))
+  if (!rows.length) return
+  if (e.key === 'Enter') {
+    if (!search) return
+    e.preventDefault()
+    e.stopPropagation()
+    rows[0].click()
+    return
+  }
+  e.preventDefault()
+  e.stopPropagation()
+  const index = rows.indexOf(e.target)
+  const next = index + (e.key === 'ArrowDown' ? 1 : -1)
+  const field = e.currentTarget.querySelector('.cx-search input')
+  const row =
+    index === -1
+      ? e.key === 'ArrowDown'
+        ? rows[0]
+        : rows.at(-1)
+      : rows[next] || field || rows[(next + rows.length) % rows.length]
+  row.focus({ preventScroll: true })
+  row.scrollIntoView({ block: 'nearest' })
+}
+
 // The panel can be narrower than the browser when another DSH pane is open.
 function Popup({ menu, close, children }) {
   const pop = useRef(null)
+  // The compact workspace can open DSH menus, hover cards and confirmations
+  // outside this DOM node. Give the host focus and Escape ownership there.
+  const workspace = menu.key === 'history'
+  const modal = workspace && !!ui.useModalLayer
+  ui.useModalLayer?.(pop, modal, close)
   useLayoutEffect(() => {
     const el = pop.current,
       anchor = menu.target,
@@ -563,19 +640,20 @@ function Popup({ menu, close, children }) {
             ? anchor.form
             : anchor
         ).getBoundingClientRect()
+      // The compact workspace takes the place of its floating opener.
+      const inset = workspace ? 8 : 10
       const gap = menu.key === 'commands' ? 4 : 6
       const left = button.left - rect.left,
-        below = button.bottom - rect.top + gap,
+        below = (workspace ? button.top : button.bottom + gap) - rect.top,
         above = rect.bottom - button.top + gap
       // Keep the Git settings above the draft when the two rows fit.
       const up =
         above < below || (menu.key === 'git' && rect.height - above >= 195)
       const width = Math.min(
-        rect.width - 20,
+        rect.width - 2 * inset,
         {
           commands: button.width,
           files: Math.min(button.width, 500),
-          project: 350,
           group: 350,
           git: 288,
           history: 440,
@@ -590,22 +668,22 @@ function Popup({ menu, close, children }) {
       el.style.width = width + 'px'
       el.style.left =
         Math.max(
-          10,
+          inset,
           Math.min(
-            ['history', 'settings', 'model', 'tasks'].includes(menu.key)
+            ['settings', 'model', 'tasks'].includes(menu.key)
               ? button.right - rect.left - width
               : menu.key === 'git'
                 ? left + button.width - width + 24
                 : menu.key === 'usage'
                   ? left + (button.width - width) / 2
                   : left,
-            rect.width - width - 10,
+            rect.width - width - inset,
           ),
         ) + 'px'
       el.style.maxHeight =
         Math.min(
           { commands: 400, files: 329, usage: 650 }[menu.key] || 430,
-          Math.max(0, rect.height - (up ? above : below) - 10),
+          Math.max(0, rect.height - (up ? above : below) - inset),
         ) + 'px'
       el.style.top = up ? 'auto' : below + 'px'
       el.style.bottom = up ? above + 'px' : 'auto'
@@ -638,9 +716,11 @@ function Popup({ menu, close, children }) {
     if (menu.key !== 'commands' && !menu.inline)
       initial.focus({ preventScroll: true })
     selectedHit?.scrollIntoView({ block: 'nearest' })
-    document.addEventListener('pointerdown', dismiss, true)
-    document.addEventListener('focusin', dismiss, true)
-    document.addEventListener('keydown', escape, true)
+    if (!modal) {
+      document.addEventListener('pointerdown', dismiss, true)
+      document.addEventListener('focusin', dismiss, true)
+      document.addEventListener('keydown', escape, true)
+    }
     root.addEventListener('scroll', place, true)
     return () => {
       observer.disconnect()
@@ -649,63 +729,17 @@ function Popup({ menu, close, children }) {
       document.removeEventListener('keydown', escape, true)
       root.removeEventListener('scroll', place, true)
     }
-  }, [menu.key, menu.target, menu.inline])
-  function navigateRows(e) {
-    if (
-      e.nativeEvent.isComposing ||
-      e.keyCode === 229 ||
-      e.altKey ||
-      e.metaKey ||
-      e.ctrlKey ||
-      e.shiftKey
-    )
-      return
-    const selector = {
-      add: 'button:enabled',
-      model: '.cx-model-list button:enabled',
-      project: '.cx-option:enabled',
-      group: '.cx-option:enabled',
-      git: '.cx-option:enabled',
-      history: '.cx-option:enabled',
-      tasks: '.cx-option:enabled',
-      access: '.cx-option:enabled',
-    }[menu.key]
-    if (!selector || !['ArrowUp', 'ArrowDown', 'Enter'].includes(e.key))
-      return
-    const search = e.target.matches('.cx-search input')
-    if (!search && !e.target.matches(selector)) return
-    const rows = Array.from(pop.current.querySelectorAll(selector))
-    if (!rows.length) return
-    if (e.key === 'Enter') {
-      if (!search) return
-      e.preventDefault()
-      e.stopPropagation()
-      rows[0].click()
-      return
-    }
-    e.preventDefault()
-    e.stopPropagation()
-    const index = rows.indexOf(e.target)
-    const next = index + (e.key === 'ArrowDown' ? 1 : -1)
-    const field = pop.current.querySelector('.cx-search input')
-    const row =
-      index === -1
-        ? e.key === 'ArrowDown'
-          ? rows[0]
-          : rows.at(-1)
-        : rows[next] || field || rows[(next + rows.length) % rows.length]
-    row.focus({ preventScroll: true })
-    row.scrollIntoView({ block: 'nearest' })
-  }
+  }, [menu.key, menu.target, menu.inline, modal])
   return h(
     ui.MenuSurface || 'div',
     {
       ref: pop,
-      onKeyDown: navigateRows,
+      onKeyDown: (event) => navigateRows(event, menu.key),
       tabIndex: -1,
       className:
         'cx-overlay ' +
         ({
+          history: 'cx-history-popup',
           git: 'cx-git',
           commands: 'cx-commands',
           add: 'cx-add',
@@ -715,6 +749,7 @@ function Popup({ menu, close, children }) {
           usage: 'cx-stats',
         }[menu.key] || ''),
       role: 'dialog',
+      'aria-modal': modal || undefined,
       'aria-label': menu.label,
     },
     children,
