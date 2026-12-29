@@ -29,6 +29,11 @@ async function request(id, body, signal, poll = false, previous) {
       (await response.json().catch(() => null))?.error ||
         tr('未连接到 Codex 插件，请检查 DSH 服务'),
     )
+  if (body?.action === 'replyFile' && body.operation === 'download') {
+    if (!response.headers.get('content-disposition')?.startsWith('attachment;'))
+      throw Error(tr('下载失败，请重试。'))
+    return response.blob()
+  }
   const result = await response.json()
   if (['import', 'archive', 'unarchive', 'delete'].includes(body?.action))
     for (const changed of historyChanges) changed(body.project)

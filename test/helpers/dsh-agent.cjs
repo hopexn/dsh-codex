@@ -19,6 +19,7 @@ async function withDsh({
   seen,
   chat = false,
   native = false,
+  dataVolume = false,
   permissionMode,
   browse = false,
   timeline = false,
@@ -58,6 +59,7 @@ async function withDsh({
       // Select DSH’s Web directory browser, never a system picker in tests.
       ...(browse && { SSH_CONNECTION: '127.0.0.1 1 127.0.0.1 22' }),
       ...(permissionMode && { DSH_PERMISSION_MODE: permissionMode }),
+      ...(dataVolume && { DSH_TEST_DATA_VOLUME: '1' }),
       DSH_HOME: tmp + '/dsh',
       DSH_TELEMETRY_DISABLED: '1',
       DSH_CODEX_BIN: TEST_CODEX,

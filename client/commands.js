@@ -524,8 +524,11 @@ function exportChat(messages) {
   )
 }
 function downloadMarkdown(blob, prefix = 'codex-', extension = '.md') {
+  downloadBlob(blob, prefix + new Date().toISOString().slice(0, 10) + extension)
+}
+function downloadBlob(blob, name) {
   const link = document.createElement('a')
-  link.download = prefix + new Date().toISOString().slice(0, 10) + extension
+  link.download = name
   link.href = URL.createObjectURL(blob)
   link.click()
   setTimeout(() => URL.revokeObjectURL(link.href), 30000)

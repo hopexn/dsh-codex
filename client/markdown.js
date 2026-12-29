@@ -187,11 +187,13 @@ function openExternal(href, browser) {
   if (!browser?.(url.href))
     window.open(url.href, '_blank', 'noopener,noreferrer')
 }
-function NativeMarkdown({ text, preview, streaming }) {
+function NativeMarkdown({ text, preview, streaming, fileMention }) {
   const browser = useContext(BrowserContext)
   const mentions = useMemo(
     () => ({
       resolve(value) {
+        const file = fileMention?.(value)
+        if (file) return file
         if (
           !preview ||
           !/^[^\s]+\.\w{1,10}(?:#L|:)\d+(?::\d+|[-–]L?\d+)?$/i.test(value)
@@ -208,7 +210,7 @@ function NativeMarkdown({ text, preview, streaming }) {
         }
       },
     }),
-    [preview],
+    [preview, fileMention],
   )
   return h(
     'div',
@@ -235,7 +237,7 @@ function canRenderMarkdown(text) {
     ui.MarkdownText && ui.MarkdownDelegateProvider && !text.includes('![')
   )
 }
-function Reply({ text, preview, fork, matched, streaming, documentName }) {
+function Reply({ text, preview, fork, matched, streaming, documentName, original, fileRows, fileMention }) {
   // Keep image destinations inert. DSH's general-purpose renderer would
   // otherwise fetch remote images embedded in untrusted model output.
   const native = canRenderMarkdown(text)
@@ -247,7 +249,7 @@ function Reply({ text, preview, fork, matched, streaming, documentName }) {
       'aria-label': documentName || 'Codex',
     },
     native
-      ? h(NativeMarkdown, { text, preview, streaming })
+      ? h(NativeMarkdown, { text, preview, streaming, fileMention })
       : text
           .split(/^[ \t]*```([^\n`]*)\n([\s\S]*?)^```[ \t]*$/gm)
           .map((part, i, parts) => {
@@ -294,11 +296,12 @@ function Reply({ text, preview, fork, matched, streaming, documentName }) {
                 )
               })
           }),
+    fileRows,
     !documentName &&
       h(
         'div',
         { className: 'cx-flex cx-reply-actions' },
-        h(Copy, { text }),
+        h(Copy, { text: original ?? text }),
         fork,
       ),
   )

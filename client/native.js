@@ -178,7 +178,8 @@ function nativeTools(ctx, createPortal) {
   }
   async function open(project, kind, current, source) {
     const target = workspace(project)
-    const valid = () => current() && active() && container.isConnected
+    const valid = () =>
+      current() && active() && container.isConnected && !source?.signal?.aborted
     if (!supported() || !tabs.get(kind) || !target) throw Error()
     if (!link || link.project !== project) await attach(target, project, valid)
     if (!valid()) return
@@ -220,16 +221,20 @@ function nativeTools(ctx, createPortal) {
       return true
     }
     if (kind === 'text') {
+      // The reply-file endpoint marks an exact, checked /mnt/data file.
+      // Other links, including all source previews, stay project-relative.
+      const root = source.server
+        ? '/mnt/data'
+        : project.replace(/\\/g, '/').replace(/\/+$/, '')
+      if (source.server && !source.path.startsWith(root + '/')) throw Error()
+      const relative = source.server ? source.path.slice(root.length + 1) : source.path
       if (
-        source.path
+        relative
           .split('/')
           .some((part) => !part || part.startsWith('.') || part.includes('\\'))
       )
         throw Error()
-      // readSource returns a checked project-relative path. DSH's file
-      // reader needs the absolute path, including the leading POSIX slash.
-      const root = project.replace(/\\/g, '/').replace(/\/+$/, '')
-      const path = (root + '/' + source.path)
+      const path = (root + '/' + relative)
         .split('/')
         .map((part) => encodeURIComponent(part).replace(/%3A/gi, ':'))
         .join('/')

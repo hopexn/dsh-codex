@@ -411,6 +411,11 @@ const toolLabels = {
 }
 function DiagnosticRow({ turn, live }) {
   const now = useClock(!!live)
+  const access = {
+    'read-only': false,
+    'workspace-write': true,
+    'danger-full-access': 'full',
+  }[turn.sandbox]
   const tools = turn.tools || []
   const timed = tools.reduce((n, t) => n + t.timed, 0)
   const total = tools.reduce((n, t) => n + t.count, 0)
@@ -447,6 +452,8 @@ function DiagnosticRow({ turn, live }) {
         null,
         [stamp, turn.turnId.slice(-8)].filter(Boolean).join(' · '),
       ),
+    access !== undefined &&
+      h('small', null, tr('本轮 CLI 权限') + ' · ' + accessLabel(access) + ' (' + turn.sandbox + ')'),
     h(
       'div',
       { className: 'cx-turn-stats' },

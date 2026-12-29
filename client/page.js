@@ -3285,6 +3285,12 @@ function Page({ tools, linked, renderFactorySlot, workspaces, dock }) {
                           onResize: trackEnd,
                           preview: (path, line) =>
                             preview(path, line, true),
+                          openFile: openSource,
+                          insertExport:
+                            !located && !pending && !question && !cannotResume &&
+                            !session.cloud && !draft.editTurn && !unavailable
+                              ? insert
+                              : undefined,
                           hit: located?.hit,
                           implement:
                             !located &&

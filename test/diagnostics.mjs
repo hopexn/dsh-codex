@@ -107,7 +107,27 @@ test('history without usage does not inherit other turn metrics, preserves unkno
   assert.equal(cacheRatio({ cachedInputTokens: 0, inputTokens: 80 }), '0%')
 })
 
-test('diagnostics persist numeric summaries only, paginate and recheck current project and account', async (t) => {
+test('diagnostics use the confirmed turn policy, independent of subsequent permission changes', () => {
+  const session = { write: 'full' }
+  const metrics = turnDiagnostics(session)
+  metrics.observe('dsh/thread', { sandbox: 'danger-full-access' })
+  metrics.observe('turn/started', { turn: { id: 'original' } })
+  session.write = false
+  assert.equal(session.liveDiagnostic.sandbox, 'danger-full-access')
+  metrics.finish()
+  const next = turnDiagnostics(session)
+  next.observe('dsh/thread', { sandbox: 'read-only' })
+  next.observe('turn/started', { turn: { id: 'next' } })
+  next.finish()
+  const rows = diagnosticRows(
+    [{ id: 'original' }, { id: 'next' }, { id: 'imported' }],
+    session.diagnostics,
+  )
+  assert.deepEqual(rows.map(row => row.sandbox), ['danger-full-access', 'read-only', undefined])
+  assert.equal(savedDiagnostics([{ turnId: 'x', sandbox: 'unknown' }])[0].sandbox, undefined)
+})
+
+test('diagnostics persist only known permissions and numeric summaries, paginate and recheck project and account', async (t) => {
   const opts = fixture(
     t,
     `
@@ -125,6 +145,7 @@ test('diagnostics persist numeric summaries only, paginate and recheck current p
   )
   const row = {
     turnId: 'turn-1',
+    sandbox: 'workspace-write',
     label: 'private title',
     durationMs: -5,
     calls: 2,
@@ -158,6 +179,7 @@ test('diagnostics persist numeric summaries only, paginate and recheck current p
   const page = await readDiagnostics(opts, indexed, 'older')
   assert.equal(page.nextCursor, 'next')
   assert.equal(page.turns[0].calls, 2)
+  assert.equal(page.turns[0].sandbox, 'workspace-write')
   assert.equal(page.turns[0].durationMs, 200)
   await assert.rejects(
     readDiagnostics(opts, { ...indexed, project: '/foreign' }),

@@ -594,6 +594,8 @@ function Transcript({
   onEdit,
   onFork,
   preview,
+  openFile,
+  insertExport,
   attachImage,
 }) {
   const [picture, selectPicture] = useState(null)
@@ -768,9 +770,15 @@ function Transcript({
       )
     }
     if (kind === 'Codex') {
-      const content = h(Reply, {
+      const content = h(message.files?.length ? FileReply : Reply, {
         text,
         preview,
+        ...(message.files?.length && {
+          files: message.files,
+          session,
+          openFile,
+          insertExport,
+        }),
         fork,
         matched,
         streaming: activeStatus(session) && message === lastReply,

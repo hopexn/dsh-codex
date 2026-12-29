@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { fixture, localProvider } from './helpers/app-server.mjs'
 import { openServer, runTurn } from '../lib/app-server.js'
 
@@ -68,7 +69,7 @@ test('model and effort overrides reach the same resumed turn', async (t) => {
   assert.deepEqual(outcome, { status: 'done' })
   assert.deepEqual(events[0], {
     method: 'dsh/thread',
-    params: { threadId: 'thread', ...selection },
+    params: { threadId: 'thread', sandbox: 'read-only', ...selection },
   })
 })
 
@@ -85,6 +86,68 @@ test('matching terminal notification is mandatory, even on zero process exit', a
   assert.equal(result.status, 'failed')
   assert.match(result.error, /未收到|断开/)
 })
+
+test('a full-access request cannot start a turn if the CLI reports a restricted policy', async (t) => {
+  const opts = fixture(t, `
+    assert.equal(method, 'thread/start')
+    assert.equal(params.sandbox, 'danger-full-access')
+    reply({ thread:{id:'thread'}, cwd:process.cwd(), sandbox:{type:'workspaceWrite'}, approvalPolicy:'never' })
+  `)
+  const events = []
+  const result = await runTurn({
+    ...opts, write: 'full', prompt: 'test', onEvent: (name) => events.push(name),
+  }).done
+  assert.equal(result.status, 'failed')
+  assert.match(result.error, /未应用指定的访问权限/)
+  assert.deepEqual(events, [])
+})
+
+test(
+  'real CLI uses the confirmed sandbox on each turn even with IS_SANDBOX=1 and a read-only default',
+  { skip: !process.env.TEST_CODEX || process.platform === 'win32', timeout: 20000 },
+  async (t) => {
+    const { opts } = await localProvider(t, (n) => n % 2 === 1
+      ? {
+          type: 'function_call', id: 'fc_' + n, call_id: 'call_' + n,
+          name: 'exec_command',
+          arguments: JSON.stringify({
+            cmd: 'printf "%s" "$IS_SANDBOX" > ../outside/probe-' + n,
+            login: false,
+          }),
+        }
+      : '[Report](sandbox:/mnt/data/report.xlsx)')
+    const cwd = opts.cwd + '/project'
+    mkdirSync(cwd)
+    mkdirSync(opts.cwd + '/outside')
+    const config = opts.cwd + '/config.toml'
+    writeFileSync(config, 'sandbox_mode = "read-only"\n' + readFileSync(config, 'utf8'))
+    let threadId
+    for (const [index, write] of [false, 'full', false].entries()) {
+      let policy, command
+      const task = runTurn({
+        ...opts, cwd, write, threadId, interactive: true,
+        env: { ...opts.env, IS_SANDBOX: '1' },
+        prompt: 'Test the selected permission',
+        onEvent(method, params) {
+          if (method === 'dsh/thread') {
+            threadId ||= params.threadId
+            policy = params.sandbox
+          }
+          if (method === 'item/completed' && params.item.type === 'commandExecution')
+            command = params.item
+        },
+      })
+      t.after(() => task.stop())
+      assert.deepEqual(await task.done, { status: 'done' })
+      assert.ok(threadId && command)
+      const path = opts.cwd + '/outside/probe-' + (2 * index + 1)
+      assert.equal(policy, write === 'full' ? 'danger-full-access' : 'read-only')
+      assert.equal(command.exitCode === 0, write === 'full')
+      if (write === 'full') assert.equal(readFileSync(path, 'utf8'), '1')
+      else assert.equal(existsSync(path), false)
+    }
+  },
+)
 
 test('cancellation interrupts the exact turn, ignores child threads and is idempotent', async (t) => {
   const opts = fixture(
@@ -268,7 +331,12 @@ test(
       const init = events.find((e) => e.method === 'dsh/thread').params
       if (n === 1) threadId = init.threadId
       assert.ok(threadId)
-      assert.deepEqual(init, { threadId, model: 'gpt-5', effort: 'medium' })
+      assert.deepEqual(init, {
+        threadId,
+        sandbox: n === 1 ? 'workspace-write' : 'read-only',
+        model: 'gpt-5',
+        effort: 'medium',
+      })
       assert.equal(
         events.find((e) => e.method === 'item/agentMessage/delta').params.delta,
         'fixture success ' + n,

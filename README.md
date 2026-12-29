@@ -60,6 +60,16 @@ Use the permissions button in the composer or `/permissions`. Resumed chats and 
 
 **Ask for approval** is optional and off by default. In the first two modes, you can inspect a command, patch, or permission request before accepting or rejecting it. Command and file approvals apply once. Permission grants last for the turn. MCP confirmations are supported only when no fields need filling in. Full access offers no per-action approval guarantee.
 
+### Check permissions and open files in replies
+
+In App Server mode, use `/diagnostics` to check the CLI access confirmed for a particular turn. Full access appears as `danger-full-access`. A mismatch between the requested and returned policy stops the task before it starts. Older turns without a recorded policy leave this field blank.
+
+A link such as `sandbox:/mnt/data/report.xlsx` can refer to a real file at `/mnt/data/report.xlsx` on the DSH server. The prefix in the reply says nothing about the command sandbox. The panel preserves the original reply when you copy or export it.
+
+- **Find files** in a local panel chat with full access checks the exact server path on macOS or Linux. It lists that file separately from project copies. Choose **Preview** or **Download** on the row you want. File lookup starts only when you click.
+- **Find project copies** only checks matching paths under `outputs/`, `mnt/data/` and the project root. Read-only, project-write and delegated chats use this scope. Cloud replies cannot open local files.
+- File cards support common formats including XLSX, CSV and PDF. Files must be regular, readable, no larger than 64 MiB and pass the plugin’s path and visibility checks. If the file is missing, you can draft a request to export it to `outputs/` in the project.
+
 ### Compose a message
 
 - **Model and reasoning effort.** Open the model menu at the bottom right. Search, refresh, or enter a model ID. Use the slider or arrow keys to change effort. Reset restores the active provider's defaults. Changes during a run apply to the next message. An unsupported effort falls back to an available default. On supported models, **∞** enables persistent reasoning without creating a goal.
@@ -423,7 +433,7 @@ Type `/` at the start of the composer. Search by localized name, command, or des
 | `/status`, `/copy`, `/export` | Inspect chat status and quota, copy the latest reply, or export loaded messages as Markdown. |
 | `/export-full` | Export all retained CLI turns in order, including command output and patches. |
 | `/usage` | Open usage statistics, estimates, delegation analysis and CSV export. |
-| `/diagnostics` | Inspect per-turn duration, model calls, cache hits, and tool timings. |
+| `/diagnostics` | Inspect confirmed CLI permissions, duration, model calls, cache hits, and tool timings for each turn. |
 | `/config`, `/login`, `/logout`, `/help` | Open settings, sign-in, sign-out confirmation, or command help. |
 
 `/settings`, `/approvals`, `/project`, and `/reasoning` are aliases for `/config`, `/permissions`, `/cd`, and `/effort` respectively.
@@ -495,6 +505,7 @@ Set `TEST_DSH` per suite. The `browser`, `settings`, `tool-timeline`, and `dsh-a
 | `node test/background.cjs` | Native task alerts and reclaiming the image budget after archiving a chat. |
 | `node test/templates.cjs` | Parameter substitution, draft retention, IME, and narrow dark layout. |
 | `node test/native-sidebar.cjs` | File and terminal shortcuts, native tree drag and context menu references, terminal commands, tab reuse, drafts, and returning to DSH. |
+| `node test/reply-files.cjs` | Confirmed CLI permissions, a simulated server volume, distinct same-name workbooks, native Excel preview, original downloads, permission changes, keyboard, IME and narrow dark layout. Tested with DSH 0.4.0-rc.1. |
 | `node test/plan-questions.cjs` | Native DSH cards in default and plan mode, same-turn replies, single-choice navigation, skipping, IME, language changes, draft recovery, answer review, stop behavior, narrow dark layout, and automatic exit from plan mode. |
 | `node test/language.cjs` | Eight languages, following or overriding DSH, draft retention, persisted settings, and effort labels. |
 | `node test/workspace.cjs` | Static project title, collapse and floating reopen controls, project switching and grouping, content search, running tasks, archive filters, undo, hover restore, keyboard and IME input, project drafts, and narrow dark layout. |

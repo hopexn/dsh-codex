@@ -463,6 +463,14 @@ body[data-ds-dark-theme] .dscx .cx-usage-trend {--usage-codex:#69b5ff;--usage-ds
 .dscx.cx-hide-usage .cx-usage {display:none}
 .dscx .cx-copy { margin-left:auto; padding:5px; color:var(--muted) }
 .dscx .cx-markdown { user-select:text }
+.dscx .cx-reply-file { display:grid; grid-template-columns:minmax(0,1fr); justify-items:start; gap:8px; margin:12px 0; padding:11px 13px; border:1px solid var(--line); background:var(--dsw-alias-card-fill,var(--card)); border-radius:var(--dsw-radius-lg,12px); line-height:1.45 }
+.dscx .cx-file-row { width:100%; justify-content:space-between; flex-wrap:wrap }
+.dscx .cx-file-name { flex:1 1 180px; font-weight:500 }
+.dscx .cx-reply-file small { display:block; color:var(--sub); font-weight:400; font-size:.9em; margin:0 }
+.dscx .cx-reply-file [role=alert] { color:var(--red) }
+.dscx .cx-file-path { flex:1 1 180px; min-width:0; user-select:text }
+.dscx .cx-file-controls { flex-wrap:wrap; gap:6px }
+.dscx .cx-reply-file button:not(:where([data-cx-ui] *)) { padding:5px 9px; border:1px solid var(--line) }
 .dscx .cx-reply>p { margin:0 0 9px; white-space:pre-wrap }
 .dscx .cx-reply h3:not(:where([data-cx-ui] *)) { font-size:1.18em; margin:14px 0 5px; font-weight:550 }
 .dscx .cx-reply code:not(:where([data-cx-ui] *)) { background:var(--soft); padding:2px 5px; border-radius:5px; font:var(--dsw-font-markdown-code,1em/1.7 var(--mono)) }

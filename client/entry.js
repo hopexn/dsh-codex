@@ -20,6 +20,7 @@ window.__ModuleLoader__.load({
     // @include primitives
     // @include styles
     // @include markdown
+    // @include reply-files
     // @include review
     // @include integration
     // @include cross-review
