@@ -100,6 +100,12 @@ html:not([data-platform]) [data-sidebar-drawer] [data-global-panel] .dscx .cx-ba
 .dscx .cx-tabs {display:flex;gap:4px;background:var(--soft);padding:3px;border-radius:10px;margin:3px 3px 6px}
 .dscx .cx-tabs button {flex:1;padding:6px;border-radius:8px;color:var(--muted)}
 .dscx .cx-tabs button[aria-pressed=true]{color:var(--ink);background:var(--card);box-shadow:0 1px 4px #0001}
+.dscx .cx-timeline-panel { display:flex; flex-direction:column; width:40%; min-width:320px; background:var(--base); border-inline-start:1px solid var(--line) }
+.dscx .cx-timeline-panel > header { align-self:flex-end; margin:4px }
+.dscx .cx-timeline-panel > div { flex:1; min-height:0; overflow:auto }
+@container cx (max-width:768px) {
+  .dscx .cx-timeline-panel { position:absolute; inset:0; z-index:10; width:100%; min-width:0 }
+}
 .dscx .cx-main { display:flex; flex:1; flex-direction:column; min-height:0 }
 .dscx .cx-start { overflow:auto }
 .dscx .cx-start::before,.dscx .cx-start::after { content:''; flex:1 0 18px }

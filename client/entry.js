@@ -119,6 +119,7 @@ window.__ModuleLoader__.load({
                     id: panel,
                     children: {
                       [dockSlot]: { kind: 'single', scope: 'session' },
+                      [timelineSlot]: { kind: 'single', scope: 'session' },
                     },
                   },
                   tools.Root,

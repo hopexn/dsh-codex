@@ -1,16 +1,26 @@
-// Timeline registers a session-scoped list entry, not a factory. Mount
-// that same component, store and injected actions under our own slot so
-// the renderer shares its projection and view state with the real sidebar.
+// Use the Timeline plugin's session slots without selecting its blank
+// storage session in the DSH workspace.
 const dockSlot = 'codex.timeline.dock'
+const timelineSlot = 'codex.timeline.panel'
 function registerTimelineDock(slots) {
-  const source = 'conversation.input.dock'
+  const offDock = mirrorTimeline(slots, 'conversation.input.dock', dockSlot)
+  const offPanel = mirrorTimeline(slots, 'sidebar.right.pane.tab', timelineSlot)
+  return () => {
+    offPanel()
+    offDock()
+  }
+}
+
+function mirrorTimeline(slots, source, name) {
   let current, release
   function connect() {
     const entry = slots
       .entriesOfSlot?.(source)
       .find(
         (item) =>
-          item.options.id === 'timeline' &&
+          (name === dockSlot
+            ? item.options.id === 'timeline'
+            : item.options.key === '@deepseek-ai/dsh-timeline') &&
           item.locale === 'timeline' &&
           item.store &&
           item.inject &&
@@ -23,7 +33,7 @@ function registerTimelineDock(slots) {
       entry &&
       slots.register(
         {
-          name: dockSlot,
+          name,
           locale: entry.locale,
           store: entry.store,
           inject: entry.inject,
@@ -32,7 +42,15 @@ function registerTimelineDock(slots) {
           h(
             NativeBoundary,
             { fallback: props.localPlan },
-            h(NativeTimeline, { ...props, Dock: entry.component }),
+            name === dockSlot
+              ? h(NativeTimeline, { ...props, Dock: entry.component })
+              : h(entry.component, {
+                  ...props,
+                  useTabInfo: () => ({
+                    sidebar: { expanded: true },
+                    tab: { visible: true },
+                  }),
+                }),
           ),
       )
   }
@@ -66,14 +84,13 @@ function NativeTimeline({ Dock, activate, treeId, localPlan, ...props }) {
       // destructive "remove imported tree" shortcut on a live plan.
       useSession: (select) =>
         props.useSession((state) => select({ ...state, blank: false })),
-      toggleSidebar: (showing) =>
-        activate.open(showing, props.toggleSidebar),
+      toggleSidebar: activate.open,
     }),
   )
 }
 
-function TimelineDock({ session, timeline, dock }) {
-  const { sessionId, treeId } = session.timeline
+function TimelineDock({ session, timeline, dock, panel = false }) {
+  const { sessionId, treeId } = timeline.ref
   const [reference, setReference] = useState(null)
   useEffect(() => {
     let active = true
@@ -97,7 +114,32 @@ function TimelineDock({ session, timeline, dock }) {
   const localPlan = session.plan?.plan?.length
     ? h(PlanSteps, { plan: session.plan })
     : null
-  if (!reference || reference.sessionId !== sessionId) return localPlan
+  if (!reference || reference.sessionId !== sessionId)
+    return panel ? null : localPlan
+  if (panel)
+    return h(
+      'aside',
+      {
+        className: 'cx-timeline-panel',
+        onKeyDown(event) {
+          if (event.key !== 'Escape' || event.defaultPrevented ||
+              event.nativeEvent.isComposing) return
+          event.stopPropagation()
+          timeline.close()
+        },
+      },
+      h('header', null,
+        compactButton(
+          { 'aria-label': tr('关闭'), onClick: timeline.close },
+          icon('close', 16),
+        ),
+      ),
+      h('div', { 'data-cx-ui': '' },
+        h(dock.SessionProvider, { session: reference, empty: () => localPlan },
+          dock.renderSlot(timelineSlot, { localPlan }, { fallback: localPlan }),
+        ),
+      ),
+    )
   return h(
     dock.SessionProvider,
     { session: reference, empty: () => localPlan },

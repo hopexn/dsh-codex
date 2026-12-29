@@ -58,7 +58,7 @@ async function exercise(page) {
   const editor = cx.getByRole('textbox', { name: '任务', exact: true })
   const dock = cx.locator('.timeline-dock')
   const tree = page.locator(
-    '[data-rightbar-col] .dsh-timeline[data-timeline-dock-open=true]',
+    '.cx-timeline-panel .dsh-timeline[data-timeline-dock-open=true]',
   )
   async function run(turn) {
     await editor.fill('测试第 ' + turn + ' 轮，不应写入任务树')
@@ -82,14 +82,21 @@ async function exercise(page) {
     assert.equal(await tree.count(), 0)
     assert.equal(await button('返回独立 Codex 面板').count(), 0)
   }
+  const sessionRows = () => page.locator('[data-row-key^="session:"]').evaluateAll(
+    rows => rows.map(row => row.dataset.rowKey),
+  )
+  const beforeTimeline = await sessionRows()
   seen.stage = 'host preference blocks auto-open and controls precision'
   await run(0)
   await dock.locator('.timeline-dock-toggle').press('Enter')
   await tree.getByText(titles[0], { exact: true }).waitFor()
+  assert.deepEqual(await sessionRows(), beforeTimeline)
   assert.doesNotMatch(await tree.innerText(), /不应写入/)
   const task = tree.locator('[data-task-id]').first()
   const first = await task.getAttribute('data-tree-id')
-  await button('返回独立 Codex 面板').click()
+  assert.equal(await button('返回独立 Codex 面板').count(), 0)
+  await dock.locator('.timeline-dock-toggle').press('Enter')
+  await tree.waitFor({ state: 'hidden' })
   seen.stage = 'second turn on the same thread'
   await run(1)
   await dock.click()
@@ -127,6 +134,9 @@ async function exercise(page) {
   await tree.getByText(titles[2], { exact: true }).waitFor()
   assert.notEqual(await task.getAttribute('data-tree-id'), second)
   assert.equal(await tree.locator('select option').count(), 1)
+  assert.equal(await editor.inputValue(), '输入法草稿')
+  await cx.locator('.cx-timeline-panel > header button').press('Escape')
+  await tree.waitFor({ state: 'hidden' })
   assert.equal(await editor.inputValue(), '输入法草稿')
   assert.equal(seen.calls, 6)
   assert.ok(!seen.pageError)

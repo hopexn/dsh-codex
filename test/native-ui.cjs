@@ -329,14 +329,19 @@ async function exercise(page, project) {
   await by('返回独立 Codex 面板').click()
   seen.stage = 'messages'
   const input = by('任务', 'textbox')
+  const sessionRows = () => page.locator('[data-row-key^="session:"]').evaluateAll(
+    rows => rows.map(row => row.dataset.rowKey),
+  )
+  const beforeTimeline = await sessionRows()
   await input.fill('检查 sum.js')
   await input.press('Enter')
   seen.stage = 'native timeline live progress'
   const dock = cx.locator('.timeline-dock')
   const meter = dock.getByRole('progressbar')
-  const tree = right.locator('.dsh-timeline[data-timeline-dock-open=true]')
+  const tree = cx.locator('.cx-timeline-panel .dsh-timeline[data-timeline-dock-open=true]')
   await dock.getByText('50.00%').waitFor({ timeout: 20000 })
   await tree.getByText('验证输出', { exact: true }).waitFor()
+  assert.deepEqual(await sessionRows(), beforeTimeline)
   const task = tree.locator('.timeline-task').filter({ hasText: '验证输出' })
   await task.locator('[data-task-id]').getByText('进行中').waitFor()
   const treeId = await task
@@ -364,7 +369,7 @@ async function exercise(page, project) {
   assert.equal(await tree.locator('.timeline-task').count(), 2)
   assert.equal(await input.inputValue(), '进度更新期间的草稿')
   await input.fill('')
-  await by('返回独立 Codex 面板').click()
+  await dock.click()
   seen.stage = 'messages'
   const markdown = cx.locator('.cx-markdown')
   await markdown.locator('table').waitFor({ timeout: 20000 })
@@ -528,12 +533,11 @@ async function exercise(page, project) {
   )
   await shot('codex-timeline')
   await task.locator('[data-task-id]').click()
-  await right.locator('[data-detail=task]').waitFor()
+  await cx.locator('.cx-timeline-panel [data-detail=task]').waitFor()
   await toggle.click()
   await task.waitFor()
   await toggle.click()
   await tree.waitFor({ state: 'hidden' })
-  await by('返回独立 Codex 面板').click()
   assert.equal(await input.inputValue(), '待发送的草稿')
   seen.stage = 'child status'
   await by('查看子代理').click()

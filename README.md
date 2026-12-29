@@ -203,7 +203,7 @@ The bar follows Timeline's precision and segment settings. Auto-expand opens the
 
 Steps come from CLI plan events or `dsh_update_plan`. New regular App Server chats offer this tool when Timeline is enabled. Existing chats may lack it. Try asking Codex to “List the steps with `dsh_update_plan`, update each one as you finish, and record the final status.” Free-form replies and plan documents do not automatically become steps.
 
-Each Codex chat with a plan gets a separate DSH session. Sync sends only step names and states. DSH stores the tree and the local Codex index stores its reference. Sync alone does not message the DSH model or generate scheduled reports. Sidebar pause, resume, and discussion requests go to the DSH agent. **Use Stop in the Codex composer to interrupt Codex.**
+Each Codex chat with a plan uses a separate DSH session for its task trees. Timeline opens inside Codex without switching the active DSH chat or showing a blank chat in the workspace list. Sync sends only step names and states. DSH stores the tree and the local Codex index stores its reference. Sync alone does not message the DSH model or generate scheduled reports. Sidebar pause, resume, and discussion requests go to the DSH agent. **Use Stop in the Codex composer to interrupt Codex.**
 
 [Codex with a native task tree](docs/codex-timeline.png)
 

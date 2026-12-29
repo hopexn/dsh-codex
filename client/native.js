@@ -130,24 +130,12 @@ function nativeTools(ctx, createPortal) {
   }
   async function open(project, kind, valid, source) {
     const target = workspace(project)
-    const timelineId = kind === 'timeline' && source.sessionId
-    if (!tabs.get(kind) || (!target && !timelineId && !link?.owner))
-      throw Error()
-    if (surface() === panel || (timelineId && link?.id !== timelineId)) {
-      if (timelineId) {
-        const state = sessions.binding(timelineId)?.session.getSnapshot()
-        if (!state || state.removed || directory(timelineId) !== project)
-          throw Error()
-        link = { id: timelineId, project, owner: source.owner }
-        uiWorkspace.openSession(timelineId)
-      } else {
-        // DSH selects or creates a blank session. Never reuse an arbitrary
-        // recent chat or start a shell on a different working directory.
-        await uiWorkspace.openWorkspace(target.workspaceId, (id) => {
-          if (!valid() || directory(id) !== project) throw Error()
-          link = { id, project }
-        })
-      }
+    if (!tabs.get(kind) || !target) throw Error()
+    if (surface() === panel) {
+      await uiWorkspace.openWorkspace(target.workspaceId, (id) => {
+        if (!valid() || directory(id) !== project) throw Error()
+        link = { id, project }
+      })
       if (!valid() || !link || surface() !== link) return
       // "New chat" can select the same blank session again. Its navigation
       // ends our frame even when neither the panel nor session ID changes.
@@ -227,11 +215,6 @@ function nativeTools(ctx, createPortal) {
     }
     if (kind === 'browser' && source?.url) {
       bar.openTab('browser', { params: { url: source.url } })
-      return true
-    }
-    if (kind === 'timeline') {
-      if (link.id !== source.sessionId) throw Error()
-      source.toggle()
       return true
     }
     const existing = bar.tabsIn(link.id).find((tab) => tab.kind === kind)
@@ -320,15 +303,13 @@ function nativeTools(ctx, createPortal) {
     exit,
     preferSidebar,
     canOpenResource: typeof bar.openResource === 'function',
-    showTimeline: (id) => bar.openTabIn(id, 'timeline'),
     retainTimeline:
       sessions.retain &&
-      uiWorkspace.openSession &&
       ((id) => sessions.retain(id, { source: 'codexTimeline' })),
   }
-  function watchDirectory({ id, project, owner }) {
+  function watchDirectory({ id, project }) {
     const check = () => {
-      if (directory(id) !== project || (!owner && !workspace(project)))
+      if (directory(id) !== project || !workspace(project))
         exit()
     }
     const offSession = sessions.list.subscribe(check)
@@ -370,6 +351,8 @@ function useProjectTools(
   prepare,
   onError,
 ) {
+  const timelineTrigger = useRef(null)
+  const [expanded, expand] = useState(null)
   const [opening, setOpening] = useState(false)
   const request = useRef(null)
   const bindings = tools?.shortcuts?.catalog || noShortcuts
@@ -378,18 +361,15 @@ function useProjectTools(
     bindings.getSnapshot,
   )
   useLayoutEffect(() => {
+    expand(null)
     setOpening(false)
     return () => {
       request.current = null
     }
   }, [project, key])
   useLayoutEffect(() => {
-    if (
-      linked &&
-      (linked.project !== project || (linked.owner && linked.owner !== key))
-    )
-      tools.exit()
-  }, [linked, project, key, tools])
+    if (linked && linked.project !== project) tools.exit()
+  }, [linked, project, tools])
   const firstTree = useRef(null)
   useLayoutEffect(() => {
     if (session && firstTree.current?.key !== key)
@@ -423,8 +403,7 @@ function useProjectTools(
     request.current = ticket
     const valid = () => request.current === ticket
     setOpening(true)
-    const focus = source?.auto && document.activeElement
-    if (!source?.auto) prepare()
+    prepare()
     try {
       return await tools.open(project, kind, valid, source)
     } catch {
@@ -434,8 +413,6 @@ function useProjectTools(
       }
     } finally {
       if (valid()) {
-        if (focus?.isConnected && document.activeElement === document.body)
-          focus.focus({ preventScroll: true })
         request.current = null
         setOpening(false)
       }
@@ -444,7 +421,7 @@ function useProjectTools(
   if (!tools || !project) return {}
   // A Codex worktree can have its own Timeline session without being
   // a separate workspace registered in the DSH project list.
-  const hasWorkspace = !!tools.workspace(project) || !!linked?.owner
+  const hasWorkspace = !!tools.workspace(project)
   const openPlan =
     hasWorkspace &&
     tools.canOpenResource &&
@@ -506,12 +483,17 @@ function useProjectTools(
     tools.tabs.get('timeline') && {
       ref,
       retain: tools.retainTimeline,
-      open: (showing, toggle) =>
-        open('timeline', {
-          sessionId,
-          owner: key,
-          toggle: () => toggle(!!showing && linked?.id === sessionId),
-        }),
+      expanded: expanded === sessionId,
+      close() {
+        expand(null)
+        if (timelineTrigger.current?.isConnected)
+          timelineTrigger.current.focus({ preventScroll: true })
+      },
+      open(showing) {
+        timelineTrigger.current = document.activeElement
+        prepare()
+        expand(showing && expanded === sessionId ? null : sessionId)
+      },
       auto(enabled) {
         const first = firstTree.current
         if (!first?.watch || first.key !== key) return
@@ -525,12 +507,8 @@ function useProjectTools(
           document.querySelector(ui.modalSelector)
         )
           return
-        open('timeline', {
-          sessionId,
-          owner: key,
-          auto: true,
-          toggle: () => tools.showTimeline(sessionId),
-        })
+        timelineTrigger.current = null
+        expand(sessionId)
       },
     }
   function openHandoff(id) {

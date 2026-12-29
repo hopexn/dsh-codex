@@ -2625,7 +2625,7 @@ function Page({ tools, linked, renderFactorySlot, workspaces, dock }) {
       (timeline && dock?.SessionProvider
         ? h(TimelineDock, {
             key: timeline.ref.sessionId,
-            session: { ...session, timeline: timeline.ref },
+            session,
             timeline,
             dock,
           })
@@ -3353,6 +3353,8 @@ function Page({ tools, linked, renderFactorySlot, workspaces, dock }) {
                 }),
             }),
         ),
+        !diff && timeline?.expanded && dock?.SessionProvider &&
+          h(TimelineDock, { session, timeline, dock, panel: true }),
         diff &&
           h(DiffPanel, {
             preview,
