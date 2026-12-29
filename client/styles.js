@@ -38,15 +38,12 @@ body[data-ds-dark-theme] .dscx {
 .dscx .cx-button-row { display:flex; min-width:0; max-width:100%; gap:8px }
 .dscx div.cx-button-row button { flex-shrink:1; min-width:0; white-space:normal; overflow-wrap:anywhere; text-align:center }
 .dscx .cx-button-row [data-cx-ui] button { height:auto; min-height:28px; padding-block:4px }
-/* Codex supplies the title row while it occupies DSH's main conversation. */
-[data-phase]:has([data-conversation-variant="main"] .dscx) > [data-slot="conversation.header"] > header { display:none }
 /* Web drawers reserve a separate row for the sidebar opener on global panels.
    Share it only while this panel supplies a bar, just like the conversation. */
 html:not([data-platform]) [data-sidebar-drawer] [data-global-panel]:has(.dscx .cx-bar) { padding-top:0 }
 .dscx .cx-bar { container:cxbar / inline-size; flex:none; padding:0 var(--gutter); height:58px; gap:6px; color:var(--sub); border-bottom:1px solid var(--line) }
 html:not([data-platform]) [data-sidebar-drawer] [data-global-panel] .dscx .cx-bar { height:52px; padding-inline-start:var(--dsh-frame-leading-clearance,48px) }
-[data-platform="darwin"] .dscx .cx-bar,
-[data-conversation-variant="main"] .dscx .cx-bar { padding-inline-start:max(var(--gutter),var(--dsh-frame-leading-clearance,0px)) }
+[data-platform="darwin"] .dscx .cx-bar { padding-inline-start:max(var(--gutter),var(--dsh-frame-leading-clearance,0px)) }
 .dscx .cx-brand { font-weight:620; color:var(--ink); font-size:1.22em; letter-spacing:-.3px; gap:8px; flex-shrink:0 }
 .dscx .cx-slash { font-weight:300; color:var(--line); font-size:1.55em; margin-left:9px; user-select:none }
 .dscx .cx-bar button { padding:8px; gap:6px }

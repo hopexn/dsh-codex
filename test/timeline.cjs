@@ -82,14 +82,28 @@ async function exercise(page) {
     assert.equal(await tree.count(), 0)
     assert.equal(await button('返回独立 Codex 面板').count(), 0)
   }
-  const sessionRows = () => page.locator('[data-row-key^="session:"]').evaluateAll(
-    rows => rows.map(row => row.dataset.rowKey),
-  )
+  const sessionRows = () =>
+    page
+      .locator('[data-row-key^="session:"]')
+      .evaluateAll((rows) => rows.map((row) => row.dataset.rowKey))
+  async function assertStandalone() {
+    await page
+      .getByRole('button', { name: 'Codex', exact: true })
+      .and(page.locator('[aria-current="page"]'))
+      .waitFor({ timeout: 3000 })
+    assert.equal(
+      await page.locator('[role="treeitem"][aria-selected="true"]').count(),
+      0,
+    )
+    assert.equal(await button('返回独立 Codex 面板').count(), 0)
+  }
+  await assertStandalone()
   const beforeTimeline = await sessionRows()
   seen.stage = 'host preference blocks auto-open and controls precision'
   await run(0)
   await dock.locator('.timeline-dock-toggle').press('Enter')
   await tree.getByText(titles[0], { exact: true }).waitFor()
+  await assertStandalone()
   assert.deepEqual(await sessionRows(), beforeTimeline)
   assert.doesNotMatch(await tree.innerText(), /不应写入/)
   const task = tree.locator('[data-task-id]').first()
@@ -99,11 +113,29 @@ async function exercise(page) {
   await tree.waitFor({ state: 'hidden' })
   seen.stage = 'second turn on the same thread'
   await run(1)
+  seen.stage = 'switch from a session-bound file tab to Timeline'
+  await editor.fill('切换工具保留草稿')
+  await button('DSH 文件管理').click()
+  const right = page.locator('[data-cx-sidebar]')
+  const file = right.getByText('sum.js', { exact: true }).first()
+  await file.waitFor()
   await dock.click()
   await tree.getByText(titles[1], { exact: true }).waitFor()
+  await assertStandalone()
+  assert.equal(await editor.inputValue(), '切换工具保留草稿')
+  await file.waitFor({ state: 'hidden' })
   const second = await task.getAttribute('data-tree-id')
   assert.notEqual(first, second)
   assert.equal(await tree.locator('select option').count(), 2)
+  seen.stage = 'switch from Timeline to terminal and back by keyboard'
+  await editor.press('Control+Backquote')
+  const terminal = right.locator('.xterm-helper-textarea')
+  await terminal.waitFor({ state: 'attached' })
+  assert.equal(await tree.count(), 0)
+  await dock.locator('.timeline-dock-toggle').press('Enter')
+  await tree.getByText(titles[1], { exact: true }).waitFor()
+  await assertStandalone()
+  assert.equal(await editor.inputValue(), '切换工具保留草稿')
   seen.stage = 'leave the right column on a new chat'
   await button('新会话').click()
   await dock.waitFor({ state: 'hidden' })

@@ -203,7 +203,7 @@ The bar follows Timeline's precision and segment settings. Auto-expand opens the
 
 Steps come from CLI plan events or `dsh_update_plan`. New regular App Server chats offer this tool when Timeline is enabled. Existing chats may lack it. Try asking Codex to “List the steps with `dsh_update_plan`, update each one as you finish, and record the final status.” Free-form replies and plan documents do not automatically become steps.
 
-Each Codex chat with a plan uses a separate DSH session for its task trees. Timeline opens inside Codex without switching the active DSH chat or showing a blank chat in the workspace list. Sync sends only step names and states. DSH stores the tree and the local Codex index stores its reference. Sync alone does not message the DSH model or generate scheduled reports. Sidebar pause, resume, and discussion requests go to the DSH agent. **Use Stop in the Codex composer to interrupt Codex.**
+Each Codex chat with a plan uses a separate DSH session for its task trees. Timeline opens inside Codex without selecting its storage session. Codex stays selected when switching between Timeline and DSH sidebar tools. Opening a sidebar tool again collapses Timeline. Sync sends only step names and states. DSH stores the tree and the local Codex index stores its reference. Sync alone does not message the DSH model or generate scheduled reports. Sidebar pause, resume, and discussion requests go to the DSH agent. **Use Stop in the Codex composer to interrupt Codex.**
 
 [Codex with a native task tree](docs/codex-timeline.png)
 
@@ -303,7 +303,7 @@ The folder and terminal buttons open native DSH tabs when the current project ma
 - **Shortcuts** follow your DSH bindings. Hover over a toolbar button to see the current shortcut. Desktop defaults are ⌘P or Ctrl+P for files and Ctrl + <kbd>`</kbd> for a new terminal. On the web, macOS and Windows add Option or Alt to the file shortcut. Linux web has neither binding by default.
 - **DSH browser** appears when the browser plugin is enabled. Links in replies follow DSH preferences and fall back to the system or browser when the sidebar is unavailable. Source links go through project, Git, and content checks before opening. A checked source excerpt can appear if native preview is unavailable.
 
-The sidebar belongs to a DSH session. On first use DSH reuses or creates a blank workspace session while Codex stays in the center with its draft and attachments. Drag a file from the linked DSH tree into the composer or right-click **Reference in Codex** to insert its project-relative path. On older hosts, use `@` search. Choose **Return to standalone Codex panel** to leave. DSH keeps managing open terminals.
+Codex embeds the native DSH sidebar and keeps its tabs in a separate background session for the project directory. The desktop browser may use a separate sign-in from regular workspace chats. Opening tools keeps Codex selected and preserves drafts and attachments. Hosts without the required embedding APIs hide those tools. Drag a file from the linked DSH tree into the composer or right-click **Reference in Codex** to insert its project-relative path. On older hosts, use `@` search. Use the native collapse button to hide the sidebar. DSH keeps managing open terminals.
 
 The panel uses native message bubbles, Markdown, tables, code highlighting, tool groups, search, menus, tooltips, and dialogs where supported. Older DSH versions fall back to built-in controls.
 

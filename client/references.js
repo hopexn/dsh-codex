@@ -55,7 +55,7 @@ function useFileReferences(link, project, key, enabled, insert) {
       },
     })
     const selector =
-      '[data-rightbar-col] [data-files-entry="file"][data-files-path]'
+      '[data-cx-sidebar] [data-files-entry="file"][data-files-path]'
     function restore() {
       if (prepared?.getAttribute('draggable') === 'true')
         prepared.removeAttribute('draggable')

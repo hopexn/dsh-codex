@@ -46,6 +46,7 @@ window.__ModuleLoader__.load({
     // @include mcp
     // @include references
     // @include drafts
+    // @include sidebar
     // @include native
     // @include transport
     // @include page
@@ -104,39 +105,35 @@ window.__ModuleLoader__.load({
           ],
           (scope) => {
             if (
-              !scope.sidebarRight.mounted?.getSnapshot ||
-              !scope.sidebarRight.tabsIn ||
-              !scope.uiWorkspace.openWorkspace
+              !scope.layout.panelInfo?.getSnapshot ||
+              !scope.layout.panelInfo.subscribe ||
+              !scope.sidebarRightTabs.get
             )
               return
-            scope.slots.inject('shell.overlay', () =>
-              scope.slots.inject('conversation.hero.frame', function* () {
-                const tools = nativeTools(
-                  scope,
-                  require('react-dom').createPortal,
-                )
-                yield scope.slots.register(
-                  {
-                    name: 'shell.overlay',
-                    id: panel,
-                    children: {
-                      [dockSlot]: { kind: 'single', scope: 'session' },
-                      [timelineSlot]: { kind: 'single', scope: 'session' },
-                    },
+            scope.slots.inject('shell.overlay', function* () {
+              const tools = nativeTools(
+                scope,
+                require('react-dom').createPortal,
+              )
+              yield scope.slots.register(
+                {
+                  name: 'shell.overlay',
+                  id: panel,
+                  children: {
+                    [sidebarSlot]: { kind: 'single', scope: 'session' },
+                    [dockSlot]: { kind: 'single', scope: 'session' },
+                    [timelineSlot]: { kind: 'single', scope: 'session' },
                   },
-                  tools.Root,
-                )
-                yield registerTimelineDock(scope.slots)
-                yield scope.slots.register(
-                  { name: 'conversation.hero.frame', id: panel, order: -100 },
-                  tools.Frame,
-                )
-                native = tools
-                yield () => {
-                  native = null
-                }
-              }),
-            )
+                },
+                tools.Root,
+              )
+              yield registerTimelineDock(scope.slots)
+              yield registerSidebar(scope.slots)
+              native = tools
+              yield () => {
+                native = null
+              }
+            })
           },
         )
         ctx.slots.inject('main', () =>

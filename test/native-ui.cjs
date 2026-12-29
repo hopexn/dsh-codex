@@ -91,7 +91,7 @@ async function respond(req, res) {
     const text =
       n > 4
         ? '补丁已完成。'
-        : '**结果**\n\n|文件|状态|\n|---|---|\n|测试|完成|\n\n[查看源码](sum.js#L1) [查看页面](http://127.0.0.1:1/fixture)\n\n```js\nconst n = 1\n```'
+        : '**结果**\n\n|文件|状态|\n|---|---|\n|测试|完成|\n\n[查看源码](sum.js#L1) [实验代码](storage_experiment.py#L826) [查看页面](http://127.0.0.1:1/fixture)\n\n```js\nconst n = 1\n```'
     emit('response.output_item.added', { item })
     emit('response.output_text.delta', { delta: text })
     emit('response.output_item.done', {
@@ -317,7 +317,7 @@ async function exercise(page, project) {
   await cx.locator('.cx-model-list [role=menuitem]').first().click()
   await page.keyboard.press('Escape')
   seen.stage = 'document'
-  const right = page.locator('[data-rightbar-col]')
+  const right = page.locator('[data-cx-sidebar]')
   await by('DSH 文件管理').click()
   await right.getByText('intro.md', { exact: true }).first().click()
   await right
@@ -326,7 +326,7 @@ async function exercise(page, project) {
     .waitFor()
   await by('DSH 浏览器').click()
   await right.getByRole('button', { name: '后退' }).waitFor()
-  await by('返回独立 Codex 面板').click()
+  await page.locator('[data-cx-sidebar] [data-sidebar-right-toggle]').click()
   seen.stage = 'messages'
   const input = by('任务', 'textbox')
   const sessionRows = () => page.locator('[data-row-key^="session:"]').evaluateAll(
@@ -443,14 +443,20 @@ async function exercise(page, project) {
     colorScheme: 'light',
     reducedMotion: 'no-preference',
   })
+  require('node:fs').writeFileSync(
+    path.join(project, 'storage_experiment.py'),
+    '# line\n'.repeat(825) + 'print("preview_826")\n',
+  )
   seen.stage = 'preview'
   await markdown.getByText('查看页面').click()
   await right.getByRole('button', { name: '后退' }).waitFor()
   await markdown.getByText('查看源码').click()
-  await page.locator('[data-rightbar-col]').getByText(/a - b/).first().waitFor()
+  await page.locator('[data-cx-sidebar]').getByText(/a - b/).first().waitFor()
   assert.ok(await cx.isVisible())
+  await markdown.getByText('实验代码').click()
+  await right.getByText(/preview_826/).first().waitFor()
   await shot('host-preview')
-  await by('返回独立 Codex 面板').click()
+  await page.locator('[data-cx-sidebar] [data-sidebar-right-toggle]').click()
   await by('新会话').click()
   await by('权限').click()
   const approval = cx.locator('.cx-option').filter({ hasText: '按需审批' })

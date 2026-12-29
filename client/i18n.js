@@ -1183,7 +1183,6 @@ const translations = {
   'DSH 文件管理': ['DSH files', 'DSH ファイル', 'Archivos de DSH', 'Fichiers DSH', 'DSH-Dateien', 'Файлы DSH', 'Arquivos do DSH'],
   'DSH 终端': ['DSH terminal', 'DSH ターミナル', 'Terminal de DSH', 'Terminal DSH', 'DSH-Terminal', 'Терминал DSH', 'Terminal do DSH'],
   'DSH 浏览器': ['DSH browser', 'DSH ブラウザー', 'Navegador de DSH', 'Navigateur DSH', 'DSH-Browser', 'Браузер DSH', 'Navegador do DSH'],
-  '返回独立 Codex 面板': ['Return to standalone Codex panel', 'Codex パネルに戻る', 'Volver al panel de Codex', 'Retour au panneau Codex', 'Zum Codex-Panel', 'К панели Codex', 'Voltar ao painel Codex'],
   '当前草稿已变化，请重新选择要引用的消息。': ['Draft changed. Select the message again.'],
   '引用后会超过 32,000 字符，已保留原草稿。': ['The quote would exceed 32,000 characters. Draft preserved.'],
   '斜杠指令': ['Slash commands', 'スラッシュコマンド', 'Comandos de barra', 'Commandes slash', 'Slash-Befehle', 'Слеш-команды', 'Comandos de barra'],

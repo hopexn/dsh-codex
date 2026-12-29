@@ -1,6 +1,7 @@
 const sidebarCommands = {
   files: 'workspace.files',
   terminal: 'terminal.new',
+  toggle: 'sidebar.right.toggle',
 }
 const emptyShortcuts = []
 const noShortcuts = {
@@ -12,8 +13,7 @@ function shortcutFor(catalog, kind) {
   return row?.binding && !row.issue && !row.conflicts?.length ? row : null
 }
 function sidebarGesture(catalog, gesture) {
-  if (gesture.composing || gesture.defaultPrevented || gesture.repeat)
-    return
+  if (gesture.composing || gesture.defaultPrevented || gesture.repeat) return
   return Object.keys(sidebarCommands).find((kind) => {
     const binding = shortcutFor(catalog, kind)?.binding
     return (
@@ -30,9 +30,8 @@ function sidebarGesture(catalog, gesture) {
   })
 }
 
-// A standalone panel has no Session for the host's commandTarget yet.
-// Bootstrap it only for these two commands. Once attached, DSH handles
-// all keyboard input itself, including the focused terminal and file tree.
+// The host has no command target on a global panel. Follow the configured
+// gestures without registering a second set of shortcuts.
 function listenSidebar(shortcuts, activate) {
   const desktop = shortcuts.runtime === 'desktop'
   const nativeKeys =
@@ -73,9 +72,6 @@ function listenSidebar(shortcuts, activate) {
   }
 }
 
-// DSH owns the right column and only mounts it for a selected DSH session.
-// Move one portal between the Codex panel and that session's main frame so
-// drafts, attachments, streams and review state survive the navigation.
 function nativeTools(ctx, createPortal) {
   const {
     layout,
@@ -87,7 +83,7 @@ function nativeTools(ctx, createPortal) {
   } = ctx
   const container = document.createElement('div')
   container.style.cssText =
-    'width:100%;height:100%;min-width:0;min-height:0'
+    'display:flex;position:relative;width:100%;height:100%;min-width:0;min-height:0;overflow:clip'
   let link = null
   const listeners = new Set()
   const workspace = (project) =>
@@ -105,79 +101,107 @@ function nativeTools(ctx, createPortal) {
       row?.cwd
     )
   }
-  function surface() {
-    const active = layout.panelInfo.getSnapshot().activePanelId
-    if (active === panel) return panel
-    return active === null &&
-      link &&
-      !link.navigation?.aborted &&
-      bar.mounted.getSnapshot() === link.id
-      ? link
-      : null
+  const active = () => layout.panelInfo.getSnapshot().activePanelId === panel
+  const supported = () =>
+    !!(
+      layout.openRightbar &&
+      layout.closeRightbar &&
+      bar.openTabIn &&
+      bar.tabsIn &&
+      sessions.create &&
+      sessions.retain &&
+      ctx.slots.entriesOfSlot?.(sidebarSlot).length
+    )
+  function report(id, { shown, track, fullscreen }) {
+    // DSH restores its own grid on navigation to a conversation.
+    if (layout.panelInfo.getSnapshot().activePanelId === null) return
+    if (shown && active() && link?.id === id)
+      layout.openRightbar(track, fullscreen, true)
+    else layout.closeRightbar(true)
   }
-  function subscribe(update) {
-    const offPanel = layout.panelInfo.subscribe(update)
-    const offSession = bar.mounted.subscribe(update)
-    listeners.add(update)
-    return () => {
-      listeners.delete(update)
-      offPanel()
-      offSession()
-    }
-  }
+  const notify = () => listeners.forEach((update) => update())
   function exit() {
-    if (link && surface() === link) layout.selectPanel(panel)
+    if (!link) return
+    const previous = link
+    link = null
+    previous.ready(false)
+    notify()
+    previous.reference.release()
   }
-  async function open(project, kind, valid, source) {
-    const target = workspace(project)
-    if (!tabs.get(kind) || !target) throw Error()
-    if (surface() === panel) {
-      await uiWorkspace.openWorkspace(target.workspaceId, (id) => {
-        if (!valid() || directory(id) !== project) throw Error()
-        link = { id, project }
-      })
-      if (!valid() || !link || surface() !== link) return
-      // "New chat" can select the same blank session again. Its navigation
-      // ends our frame even when neither the panel nor session ID changes.
-      link.navigation = layout.beginNavigation()
-      link.navigation.addEventListener(
-        'abort',
-        () => {
-          queueMicrotask(() => listeners.forEach((update) => update()))
-        },
-        { once: true },
-      )
-      // The session surface adopts its tab store on the React commit.
-      await new Promise((resolve) => requestAnimationFrame(resolve))
+  // Never navigate the main view. Reuse only a blank belonging to this
+  // workspace, so a chat subsequently used in DSH is left alone.
+  const cached = new Map()
+  async function attach(target, project, valid) {
+    const workspaceId = target.workspaceId
+    const key = 'codex.sidebar.' + workspaceId
+    let id = cached.get(workspaceId)
+    try {
+      id ||= localStorage.getItem(key)
+    } catch {}
+    const row = sessions.list.getSnapshot().byId[id]
+    if (
+      !row?.blank ||
+      target.sessionIds?.includes(id) ||
+      workspaces.list.getSnapshot().archivedSessionIds?.includes(id) ||
+      row.retainedBy?.mainView ||
+      directory(id) !== project
+    ) {
+      // A workspace member blank is eligible for DSH's New Chat action.
+      // A directory-scoped blank stays separate, just like Timeline storage.
+      id = await sessions.create({ cwd: project })
+      cached.set(workspaceId, id)
+      try {
+        localStorage.setItem(key, id)
+      } catch {}
     }
     if (!valid()) return
+    const reference = sessions.retain(id, { source: 'codexSidebar' })
+    let mounted = false
+    try {
+      await reference.ready
+      if (!valid()) return
+      if (
+        directory(id) !== project ||
+        workspace(project)?.workspaceId !== workspaceId
+      )
+        throw Error()
+      exit()
+      const ready = new Promise((resolve) => {
+        link = { id, project, reference, ready: resolve }
+      })
+      mounted = true
+      notify()
+      if (!(await ready) && valid()) throw Error()
+    } finally {
+      if (!mounted) reference.release()
+    }
+  }
+  async function open(project, kind, current, source) {
+    const target = workspace(project)
+    const valid = () => current() && active() && container.isConnected
+    if (!supported() || !tabs.get(kind) || !target) throw Error()
+    if (!link || link.project !== project) await attach(target, project, valid)
+    if (!valid()) return
     if (
-      !link ||
-      surface() !== link ||
+      !link?.focus ||
       link.project !== project ||
-      directory(link.id) !== project ||
-      !container.isConnected
+      directory(link.id) !== project
     )
       throw Error()
-    if (source?.shortcut && bar.openTabFromTarget) {
-      const target = bar.commandTarget(null)
-      if (target?.sessionId !== link.id) throw Error()
-      bar.openTabFromTarget(kind, target)
-      return true
-    }
     if (kind === 'plan') {
       // DSH's temporary review resource keeps the document out of the
       // saved sidebar layout. Each immutable plan has its own tab identity.
       const address =
         'dsh-resource://plan-review/' +
-        encodeURIComponent(link.id) + '/' +
+        encodeURIComponent(link.id) +
+        '/' +
         encodeURIComponent('codex-' + source.id)
       if (source.signal.aborted || !tabs.get(kind)?.canOpen?.(address))
         return false
       const title = ui.extractMarkdownPlainText?.(source.markdown, {
         mode: 'first-line',
       })
-      bar.openResource(address, {
+      bar.openResourceIn(link.id, address, {
         kind,
         params: {
           planReview: { markdown: source.markdown, title: title || 'plan.md' },
@@ -187,7 +211,8 @@ function nativeTools(ctx, createPortal) {
     }
     if (kind === 'subagentchat') {
       if (directory(source.sessionId) !== project) throw Error()
-      bar.openResource(
+      bar.openResourceIn(
+        link.id,
         'dsh-resource://subagentchat/session/' +
           encodeURIComponent(source.sessionId),
         { kind, destination: 'sidebar' },
@@ -198,13 +223,18 @@ function nativeTools(ctx, createPortal) {
       if (
         source.path
           .split('/')
-          .some(
-            (part) => !part || part.startsWith('.') || part.includes('\\'),
-          )
+          .some((part) => !part || part.startsWith('.') || part.includes('\\'))
       )
         throw Error()
-      const path = source.path.split('/').map(encodeURIComponent).join('/')
-      bar.openResource(
+      // readSource returns a checked project-relative path. DSH's file
+      // reader needs the absolute path, including the leading POSIX slash.
+      const root = project.replace(/\\/g, '/').replace(/\/+$/, '')
+      const path = (root + '/' + source.path)
+        .split('/')
+        .map((part) => encodeURIComponent(part).replace(/%3A/gi, ':'))
+        .join('/')
+      bar.openResourceIn(
+        link.id,
         'dsh-resource://file/session/' +
           encodeURIComponent(link.id) +
           '/' +
@@ -214,14 +244,14 @@ function nativeTools(ctx, createPortal) {
       return true
     }
     if (kind === 'browser' && source?.url) {
-      bar.openTab('browser', { params: { url: source.url } })
+      bar.openTabIn(link.id, 'browser', { params: { url: source.url } })
       return true
     }
     const existing = bar.tabsIn(link.id).find((tab) => tab.kind === kind)
-    if (existing) {
-      bar.focus(existing.id)
-      if (!bar.isExpanded()) bar.toggleExpanded()
-    } else bar.openTab(kind)
+    if (existing && !(source?.shortcut && kind === 'terminal'))
+      link.focus(existing.id)
+    else bar.openTabIn(link.id, kind)
+    return true
   }
   function Target() {
     const anchor = useRef(null)
@@ -242,29 +272,6 @@ function nativeTools(ctx, createPortal) {
         minHeight: 0,
       },
     })
-  }
-  function Frame({ children }) {
-    const active = useSyncExternalStore(subscribe, surface)
-    const marker = useRef(null)
-    const [main, setMain] = useState(null)
-    useLayoutEffect(() => {
-      if (!active || active === panel) return
-      // The same slot is used for embedded chats, which stay untouched.
-      const body = marker.current?.closest('[data-conversation-variant]')
-      setMain(
-        body?.dataset.conversationVariant === 'main' &&
-          body.dataset.conversationSession === active.id
-          ? active
-          : null,
-      )
-    }, [active])
-    if (!active || active === panel) return children
-    return h(
-      Fragment,
-      null,
-      h('span', { hidden: true, ref: marker }),
-      main === active ? h(Target) : children,
-    )
   }
   // Read the same setting as DSH chat at click time.
   function preferSidebar() {
@@ -295,22 +302,24 @@ function nativeTools(ctx, createPortal) {
         })
       }),
     shortcuts: ctx.get?.('shortcuts'),
-    openSession: (id, project) => {
-      if (directory(id) === project) uiWorkspace.openSession(id)
-    },
-    standalone: () => surface() === panel && container.isConnected,
+    supported,
+    standalone: () => active() && container.isConnected,
     open,
     exit,
+    toggle() {
+      if (!link?.toggle) return false
+      link.toggle()
+      return true
+    },
     preferSidebar,
-    canOpenResource: typeof bar.openResource === 'function',
+    canOpenResource: typeof bar.openResourceIn === 'function',
     retainTimeline:
       sessions.retain &&
       ((id) => sessions.retain(id, { source: 'codexTimeline' })),
   }
   function watchDirectory({ id, project }) {
     const check = () => {
-      if (directory(id) !== project || !workspace(project))
-        exit()
+      if (directory(id) !== project || !workspace(project)) exit()
     }
     const offSession = sessions.list.subscribe(check)
     const offProject = workspaces.list.subscribe(check)
@@ -319,27 +328,57 @@ function nativeTools(ctx, createPortal) {
       offProject()
     }
   }
-  function Root({ renderFactorySlot, SessionProvider, renderSlot }) {
-    const active = useSyncExternalStore(subscribe, surface)
-    useBackgroundTasks(!!active)
-    useLayoutEffect(() => {
-      if (!active || active === panel) link = null
-      else return watchDirectory(active)
-    }, [active])
-    return active
-      ? createPortal(
-          h(Page, {
-            tools,
-            dock: { SessionProvider, renderSlot },
-            linked: active !== panel ? active : null,
-            renderFactorySlot,
-            workspaces,
-          }),
-          container,
-        )
-      : null
+  function subscribe(update) {
+    listeners.add(update)
+    return () => listeners.delete(update)
   }
-  return { Target, Frame, Root }
+  function Failed({ binding }) {
+    useLayoutEffect(() => {
+      if (binding === link) exit()
+    }, [binding])
+    return null
+  }
+  function Root({ renderFactorySlot, SessionProvider, renderSlot }) {
+    const visible = useSyncExternalStore(layout.panelInfo.subscribe, active)
+    const binding = useSyncExternalStore(subscribe, () => link)
+    useBackgroundTasks(visible)
+    useLayoutEffect(() => exit, [])
+    useLayoutEffect(() => {
+      if (!visible) exit()
+      else if (binding) return watchDirectory(binding)
+    }, [visible, binding])
+    if (!visible) return null
+    const fallback = binding && h(Failed, { binding })
+    return h(
+      Fragment,
+      null,
+      createPortal(
+        h(Page, {
+          tools,
+          dock: { SessionProvider, renderSlot },
+          linked: binding,
+          renderFactorySlot,
+          workspaces,
+        }),
+        container,
+      ),
+      binding &&
+        h(
+          NativeBoundary,
+          { key: binding.id, fallback },
+          h(
+            SessionProvider,
+            { session: binding.reference, empty: () => fallback },
+            renderSlot(
+              sidebarSlot,
+              { link: binding, bar, report, container },
+              { fallback },
+            ),
+          ),
+        ),
+    )
+  }
+  return { Target, Root }
 }
 
 function useProjectTools(
@@ -356,10 +395,7 @@ function useProjectTools(
   const [opening, setOpening] = useState(false)
   const request = useRef(null)
   const bindings = tools?.shortcuts?.catalog || noShortcuts
-  const catalog = useSyncExternalStore(
-    bindings.subscribe,
-    bindings.getSnapshot,
-  )
+  const catalog = useSyncExternalStore(bindings.subscribe, bindings.getSnapshot)
   useLayoutEffect(() => {
     expand(null)
     setOpening(false)
@@ -380,29 +416,32 @@ function useProjectTools(
   }, [key, session])
   useLayoutEffect(() => {
     if (
-      linked ||
+      !tools?.supported() ||
       !tools?.shortcuts?.catalog ||
       !tools.shortcuts.config ||
       !project
     )
       return
     return listenSidebar(tools.shortcuts, (kind) => {
-      if (
-        request.current ||
-        !tools.standalone() ||
-        !tools.workspace(project) ||
-        !tools.tabs.get(kind)
-      )
+      if (request.current || !tools.standalone() || !tools.workspace(project))
         return false
+      if (kind === 'toggle') {
+        if (!tools.toggle()) return false
+        expand(null)
+        return true
+      }
+      if (!tools.tabs.get(kind)) return false
       open(kind, { shortcut: true })
       return true
     })
-  }, [linked, tools, project, key])
+  }, [tools, project, key])
   async function open(kind, source) {
     const ticket = {}
     request.current = ticket
     const valid = () => request.current === ticket
     setOpening(true)
+    // Only one right column at a time, including shortcuts and previews.
+    expand(null)
     prepare()
     try {
       return await tools.open(project, kind, valid, source)
@@ -421,7 +460,7 @@ function useProjectTools(
   if (!tools || !project) return {}
   // A Codex worktree can have its own Timeline session without being
   // a separate workspace registered in the DSH project list.
-  const hasWorkspace = !!tools.workspace(project)
+  const hasWorkspace = tools.supported() && !!tools.workspace(project)
   const openPlan =
     hasWorkspace &&
     tools.canOpenResource &&
@@ -439,11 +478,11 @@ function useProjectTools(
       ['files', tr('DSH 文件管理'), 'folder'],
       ['terminal', tr('DSH 终端'), 'terminal'],
       ['browser', tr('DSH 浏览器'), 'browser'],
-      ...(linked ? [['exit', tr('返回独立 Codex 面板'), 'close']] : []),
     ].map(([kind, title, glyph]) => {
       const shortcut = shortcutFor(catalog, kind)
       return (
-        (kind === 'exit' || (hasWorkspace && tools.tabs.get(kind))) &&
+        hasWorkspace &&
+        tools.tabs.get(kind) &&
         tip(
           title,
           h(
@@ -455,7 +494,7 @@ function useProjectTools(
               'aria-label': title,
               'aria-keyshortcuts': shortcut?.aria,
               disabled: opening,
-              onClick: kind === 'exit' ? tools.exit : () => open(kind),
+              onClick: () => open(kind),
             },
             icon(glyph, 18),
           ),
@@ -465,11 +504,7 @@ function useProjectTools(
     }),
   )
   function browser(url) {
-    if (
-      !hasWorkspace ||
-      !tools.tabs.get('browser') ||
-      !tools.preferSidebar()
-    )
+    if (!hasWorkspace || !tools.tabs.get('browser') || !tools.preferSidebar())
       return false
     open('browser', { url })
     return true
@@ -490,6 +525,12 @@ function useProjectTools(
           timelineTrigger.current.focus({ preventScroll: true })
       },
       open(showing) {
+        // Keep retained tabs alive behind Timeline. A pending mount or
+        // floating pane cannot collapse with the dock, so release its view.
+        request.current = null
+        setOpening(false)
+        if (linked?.collapse) linked.collapse()
+        else tools.exit()
         timelineTrigger.current = document.activeElement
         prepare()
         expand(showing && expanded === sessionId ? null : sessionId)
@@ -500,7 +541,7 @@ function useProjectTools(
         first.watch = false
         if (
           !enabled ||
-          linked ||
+          linked?.shown ||
           request.current ||
           !tools.standalone() ||
           !matchMedia('(width > 768px)').matches ||
@@ -511,16 +552,10 @@ function useProjectTools(
         expand(sessionId)
       },
     }
-  function openHandoff(id) {
-    if (
-      hasWorkspace &&
-      tools.canOpenResource &&
-      tools.tabs.get('subagentchat') &&
-      tools.preferSidebar() &&
-      matchMedia('(width > 768px)').matches
-    )
-      return open('subagentchat', { sessionId: id })
-    tools.openSession(id, project)
-  }
+  const openHandoff =
+    hasWorkspace &&
+    tools.canOpenResource &&
+    tools.tabs.get('subagentchat') &&
+    ((id) => open('subagentchat', { sessionId: id }))
   return { openSource, toolButtons, browser, timeline, openHandoff, openPlan }
 }

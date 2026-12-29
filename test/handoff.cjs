@@ -435,11 +435,7 @@ async function exercise(page, project, _url, cli) {
       .waitFor()
     assert.equal(await cx.locator('pre[aria-label="plan.md"]').count(), 0)
     assert.equal(await editor.inputValue(), draft)
-    if (page.viewportSize().width < 768)
-      await page
-        .locator('[data-rightbar-col] [data-sidebar-right-toggle]')
-        .click()
-    await btn('返回独立 Codex 面板').click()
+    await page.locator('[data-cx-sidebar] [data-sidebar-right-toggle]').click()
     assert.equal(await editor.inputValue(), draft)
   }
 
@@ -867,7 +863,7 @@ async function exercise(page, project, _url, cli) {
           })
         await btn('checker').click()
         await page
-          .locator('[data-rightbar-col]')
+          .locator('[data-cx-sidebar]')
           .getByText('检查求和函数', { exact: true })
           .first()
           .waitFor()
@@ -1142,7 +1138,7 @@ async function exercise(page, project, _url, cli) {
     )
     await btn('查看执行详情').click()
     await page
-      .locator('[data-rightbar-col]')
+      .locator('[data-cx-sidebar]')
       .getByText('DSH_REPORT_3', { exact: true })
       .last()
       .waitFor()
@@ -1169,7 +1165,7 @@ async function exercise(page, project, _url, cli) {
     )
     assert.ok(report.rows.some((r) => r.stage === 'execute'))
     assert.ok(report.rows.some((r) => r.stage === 'rework'))
-    await btn('返回独立 Codex 面板').click()
+    await page.locator('[data-cx-sidebar] [data-sidebar-right-toggle]').click()
     await editor.fill('再制定一份计划')
     await editor.press('Shift+Tab')
     await editor.press('Enter')
