@@ -145,11 +145,24 @@ test('never submit a prompt if DSH cannot apply the selected preset', async (t) 
   assert.equal(calls.length, 1)
 })
 
+test('DSH starts with the plan title or the assigned parallel scope', async (t) => {
+  for (const scope of [undefined, '补充登录测试']) {
+    const { s, calls, start } = fixture(t)
+    s.messages[0].text = '\n# **修复登录超时**\n\n检查令牌刷新。'
+    Object.assign(s, { parentTurnId: s.messages[0].turnId, parallelScope: scope })
+    await start()
+    const text = calls[0].content[0].text
+    assert.equal(text.split('\n')[0], scope || '修复登录超时')
+    assert.ok(!text.includes('检查令牌刷新'))
+  }
+})
+
 test('DSH receives separate execution and rework instructions in the same session', async (t) => {
   const { s, calls, start, relay } = fixture(t)
   s.messages[0].text = '首次只修复加法，禁止委派。验收后再补类型检查。'
   await start()
   const initial = calls[0].content[0].text
+  assert.equal(initial.split('\n')[0], '首次只修复加法，禁止委派。')
   assert.ok(!initial.includes(s.messages[0].text))
   assert.match(initial, /等待新的返工请求/)
   assert.match(initial, /不得代替或委派验收/)
@@ -343,13 +356,14 @@ test('delegation without review still requires a current Codex plan', async (t) 
   const plan = s.messages.pop()
   const body = { model: 'flash', turnId: plan.turnId, text: 'raw-request' }
   await assert.rejects(relay.start(s, body, () => true, false))
-  plan.text = 'private-task'
+  plan.text = '# 执行计划\n目标：修复登录超时\nprivate-task'
   s.messages.push(plan)
   s.write = false
   await assert.rejects(relay.start(s, body, () => true, false))
   s.write = true
   await relay.start(s, body, () => true, false)
   assert.equal(calls.length, 1)
+  assert.equal(calls[0].content[0].text.split('\n')[0], '修复登录超时')
   assert.doesNotMatch(calls[0].content[0].text, /private-task|raw-request/)
   assert.doesNotMatch(calls[0].content[0].text, /验收由外部/)
   event(agent.session, {
