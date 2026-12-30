@@ -3,6 +3,7 @@ import { strict as assert } from 'node:assert'
 import { mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { changeHistory, forkThread } from '../lib/commands.js'
+import { briefPrompt } from '../lib/direct-plan.js'
 import { cliHistory, olderTurns, restore } from '../lib/history.js'
 
 function fixture(t) {
@@ -25,6 +26,8 @@ function fixture(t) {
       if(method==='thread/list' && p.currentAccountOnly && p.cwd===cwd && p.includedThreadIds?.[0]==='original')
         return send({data:p.archived===(process.env.ARCHIVE_METHOD==='unarchive')?[source]:[]})
       if(method==='thread/list'&&p.currentAccountOnly&&p.cwd===cwd&&p.limit===50) {
+        if(p.archived && process.env.ARCHIVES)
+          return send({data:JSON.parse(process.env.ARCHIVES).map(row=>({...source,updatedAt:1,...row}))})
         if(p.archived) return send({data:[{...source,id:'archived',name:'archived title',updatedAt:1}]})
         if(p.cursor==='history2') return send({data:[{...source,id:'next-page',updatedAt:2}]})
         if(!p.cursor)return send({data:[source,
@@ -87,6 +90,36 @@ test('CLI history stays scoped to the project and account across pages and archi
     cliHistory(options, sessions, { cursor: ['wrong'] }),
     /分页参数/,
   )
+})
+
+test('archive views recover short titles from list metadata without opening threads', async (t) => {
+  const { options, env } = fixture(t)
+  const title = '测'.repeat(36)
+  env.ARCHIVES = JSON.stringify([
+    { id: 'archived-1', name: '手动命名', preview: 'private prompt' },
+    { id: 'archived-2', name: null, preview: '  ' + title + 'private suffix' },
+    { id: 'archived-3', name: '  ', preview: '  项目计划\nprivate notes' },
+    { id: 'archived-4', preview: '  ' },
+    { id: 'archived-5', cwd: '/elsewhere', preview: 'private' },
+    { id: 'archived-6', preview: 'a'.repeat(35) + '🚀' },
+    { id: 'archived-7', preview: briefPrompt('委派检查', true) },
+  ])
+  const { threads } = await cliHistory(options, new Map(), {
+    archived: true,
+    autoTitles: true,
+  })
+  assert.deepEqual(
+    threads.map((t) => t.title),
+    [
+      '手动命名',
+      title,
+      '项目计划',
+      '未命名会话 · ived-4',
+      'a'.repeat(35),
+      '委派检查',
+    ],
+  )
+  assert.doesNotMatch(JSON.stringify(threads), /private|preview/)
 })
 
 test('restoring and prepending turns keeps IDs, keys and live command counters separate', async (t) => {

@@ -44,7 +44,7 @@ test(
       assert.equal(response.status, status, result.error)
       return result
     }
-    const history = async (archived = false) =>
+    const history = async (archived = false, autoTitles = false) =>
       (
         await call(
           null,
@@ -52,7 +52,8 @@ test(
           '/history?project=' +
             encodeURIComponent(project) +
             '&archived=' +
-            Number(archived),
+            Number(archived) +
+            (autoTitles ? '&autoTitles=1' : ''),
         )
       ).threads
     // A first turn may fail before a rollout is persisted.
@@ -119,6 +120,9 @@ test(
     assert.deepEqual((await call()).list, [])
     assert.ok(entry)
     assert.doesNotMatch(JSON.stringify(entry), /private/)
+    const [automatic] = await history(true, true)
+    assert.equal(automatic.title, 'private prompt')
+    assert.doesNotMatch(JSON.stringify(automatic), /private answer|preview/)
     for (const action of [
       'import',
       'delete',
@@ -140,6 +144,7 @@ test(
     })
     assert.deepEqual(restored.messages, [])
     assert.equal(restored.list[0].write, false)
+    assert.equal(restored.list[0].title, automatic.title)
     const quick = await call({
       action: 'archive',
       id: restored.list[0].id,

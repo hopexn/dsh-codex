@@ -160,8 +160,7 @@ async function exercise(page, project) {
     seen.stage = 'send and archive'
     await send(first)
     await cx.locator('.cx-result').getByText('已完成').waitFor()
-    await send('/rename ' + first)
-    await cx.getByText('已重命名为「' + first + '」。').waitFor()
+    // Leave the CLI name unset. Archive views must recover the panel title.
     await button(first, group).waitFor()
     assert.equal(await age(first), '刚刚')
     assert.doesNotMatch(
@@ -265,6 +264,12 @@ async function exercise(page, project) {
     await filter('仅显示已归档')
     await button(second).waitFor({ state: 'detached' })
     await button('解归档 · ' + first).waitFor()
+    await field.fill('启动')
+    await group
+      .locator('.cx-ws-archive')
+      .getByText(first, { exact: true })
+      .waitFor()
+    await field.fill('')
     await action('解归档', first)
     await button('解归档 · ' + first).waitFor({ state: 'detached' })
     await filter('隐藏已归档')

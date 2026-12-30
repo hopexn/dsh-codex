@@ -621,6 +621,7 @@ function useHistoryPage(project, archived) {
         new URLSearchParams({
           project,
           archived: archived ? '1' : '0',
+          ...(archived && { autoTitles: '1' }),
           cursor: pageCursor,
         }),
       {
