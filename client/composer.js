@@ -151,10 +151,8 @@ const interactionCss = `
 .dscx .cx-tasks { position:relative }
 .dscx .cx-tasks .cx-dot { position:absolute; top:3px; right:3px; color:var(--accent); box-shadow:0 0 0 2px var(--base) }
 .dscx .cx-tasks.cx-waiting .cx-dot { color:var(--amber) }
-.dscx .cx-scope { color:var(--sub); padding:2px 7px 6px; gap:4px }
-.dscx .cx-scope button,.dscx .cx-located button { padding:5px 9px; flex:none }
-.dscx .cx-scope button[aria-pressed=true] { background:var(--blue-bg); color:var(--accent) }
-.dscx .cx-scope span { margin-left:6px; color:var(--muted) }
+.dscx .cx-scope { color:var(--muted); padding:6px 7px }
+.dscx .cx-located button { padding:5px 9px; flex:none }
 .dscx .cx-snippet { display:block; color:var(--sub); margin-top:4px; white-space:pre-wrap; overflow-wrap:anywhere; line-height:1.6 }
 .dscx mark { color:var(--ink); background:color-mix(in srgb,var(--amber) 25%,transparent); border-radius:3px }
 .dscx .cx-located { width:var(--content); margin:0 auto 6px; padding:5px 6px 9px; border-bottom:1px solid var(--line); color:var(--accent) }

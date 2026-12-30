@@ -110,7 +110,6 @@ const workspaceCss = `
 }
 .dscx .cx-history-pane .cx-session-row span.cx-flag { width:35px }
 .dscx .cx-history-pane .cx-session-row:has(.cx-session-actions) .cx-flag:not([aria-expanded]) { display:none }
-.dscx .cx-history-pane .cx-scope { flex-wrap:wrap }
 /* Split the space left after history between the chat and Timeline. */
 .dscx .cx-history-pane + .cx-main { min-width:0; container:cx / size; flex-grow:3 }
 .dscx .cx-history-pane ~ .cx-timeline-panel { flex:2; min-width:${timelineMinWidth}px }
@@ -660,9 +659,8 @@ function SessionProject({
     observer.observe(ref.current)
     return () => observer.disconnect()
   }, [archives])
-  const page = useHistoryPage(
+  const page = useArchivePage(
     workspace.quick && (preview || (archives && visible)) ? path : null,
-    true,
   )
   const matches = (page.historyData?.threads || []).filter(
     (row) =>

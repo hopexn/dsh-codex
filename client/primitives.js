@@ -224,39 +224,59 @@ function SearchInput(props) {
       )
     : h('input', props)
 }
-function HistoryTabs({ value, change, children }) {
+function HistoryTabs({ value, change, choices, label, children, compact }) {
   const id = useId()
-  const short = [tr('会话'), tr('搜索'), 'CLI']
-  const items = [tr('插件会话'), tr('正文搜索'), tr('本项目 CLI')].map(
-    (label, i) => ({
-      label: h(
-        'span',
-        { className: 'cx-crop cx-history-tab', title: label },
-        h('span', null, label),
-        h('span', { 'aria-hidden': true }, short[i]),
+  if (!ui.SegmentedTabs)
+    return h(
+      Fragment,
+      null,
+      h(
+        'div',
+        { className: 'cx-tabs', role: 'group', 'aria-label': label },
+        choices.map(([key, text]) =>
+          h(
+            'button',
+            {
+              type: 'button',
+              key,
+              'aria-pressed': key === value,
+              onClick: () => change(key),
+            },
+            text,
+          ),
+        ),
       ),
-      value: String(i),
-      id: id + '-tab-' + i,
-      panelId: id + '-body',
-    }),
-  )
-  const flags = [false, 'text', true]
-  const index = flags.indexOf(value)
+      children,
+    )
+  const items = choices.map(([key, text, short]) => ({
+    label: short
+      ? h(
+          'span',
+          { className: 'cx-crop cx-history-tab', title: text },
+          h('span', null, text),
+          h('span', { 'aria-hidden': true }, short),
+        )
+      : h('span', { className: 'cx-crop', title: text }, text),
+    value: key,
+    id: id + '-tab-' + key,
+    panelId: id + '-body',
+  }))
   return h(
     Fragment,
     null,
     atom(ui.SegmentedTabs, {
       items,
-      label: tr('历史会话范围'),
-      value: String(index),
-      onChange: (n) => change(flags[Number(n)]),
+      label,
+      value,
+      onChange: change,
+      size: compact ? 'sm' : 'md',
     }),
     h(
       'div',
       {
         id: id + '-body',
         role: 'tabpanel',
-        'aria-labelledby': items[index].id,
+        'aria-labelledby': id + '-tab-' + value,
       },
       children,
     ),

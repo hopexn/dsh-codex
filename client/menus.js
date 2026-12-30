@@ -434,17 +434,26 @@ function BodySearch({
 }) {
   const available = session?.resumable && !session.cloud
   const [query, setQuery] = useState(initial?.query || '')
-  const [within, setWithin] = useState(
-    !!available && (initial?.within ?? true),
+  const [scope, setScope] = useState(
+    initial?.scope === 'all'
+      ? 'all'
+      : available && initial?.scope !== 'project'
+        ? 'chat'
+        : 'project',
   )
+  const choices = [
+    ['project', tr('本项目')],
+    ['all', tr('所有项目')],
+  ]
+  if (available) choices.unshift(['chat', tr('本会话')])
   // Returning from a turn restores the loaded pages, including the
   // selected row. A null cursor skips the initial network request only.
-  const resume = initial?.within === within ? initial.page : null
+  const resume = initial?.scope === scope ? initial.page : null
   const [page, setPage] = useState(resume)
   const [cursor, setCursor] = useState(resume ? null : '')
   const [loading, setLoading] = useState(false)
   const term = query.trim()
-  const scope = within ? session?.id : undefined
+  const id = scope === 'chat' ? session?.id : undefined
   useEffect(() => {
     if (!term || cursor === null) return
     const controller = new AbortController()
@@ -454,7 +463,14 @@ function BodySearch({
         try {
           const result = await request(
             '',
-            { action: 'search', project, query: term, id: scope, cursor },
+            {
+              action: 'search',
+              project,
+              query: term,
+              id,
+              allProjects: scope === 'all',
+              cursor,
+            },
             controller.signal,
           )
           if (!controller.signal.aborted)
@@ -475,7 +491,7 @@ function BodySearch({
       clearTimeout(timer)
       controller.abort()
     }
-  }, [term, scope, project, cursor])
+  }, [term, scope, id, project, cursor])
 
   function reset() {
     setCursor('')
@@ -502,94 +518,94 @@ function BodySearch({
       }),
     ),
     h(
-      'div',
-      { className: 'cx-scope cx-flex' },
-      available &&
-        [true, false].map((one) =>
-          h(
-            'button',
-            {
-              type: 'button',
-              key: String(one),
-              'aria-pressed': one === within,
-              onClick: () => {
-                if (one !== within) {
-                  reset()
-                  setWithin(one)
-                }
-              },
-            },
-            one ? tr('本会话') : tr('本项目'),
-          ),
-        ),
-      h(
-        'span',
-        { className: 'cx-crop', title: project },
-        within ? session?.title : projectLabel(project, projects),
-      ),
-    ),
-    !term &&
-      h(
-        'div',
-        { className: 'cx-empty' },
-        within
-          ? tr('查找本会话中的提问和回答，包括未加载的历史消息')
-          : tr('搜索本项目的插件和 CLI 会话，每个会话显示一处匹配'),
-      ),
-    page?.hits?.map((hit, i) =>
-      h(
-        'button',
-        {
-          className: 'cx-option cx-search-hit',
-          type: 'button',
-          key: i,
-          'aria-current': hit === resume?.hits[initial?.index],
-          onClick: () =>
-            locate(hit, { query: term, within, page, index: i }),
+      HistoryTabs,
+      {
+        choices,
+        value: scope,
+        label: tr('正文搜索范围'),
+        compact: true,
+        change: (next) => {
+          if (next === scope) return
+          reset()
+          setScope(next)
         },
+      },
+      scope !== 'all' &&
         h(
-          'span',
-          null,
+          'div',
+          { className: 'cx-scope cx-crop', title: project },
+          scope === 'chat' ? session?.title : projectLabel(project, projects),
+        ),
+      !term &&
+        h(
+          'div',
+          { className: 'cx-empty' },
+          scope === 'chat'
+            ? tr('查找本会话中的提问和回答，包括未加载的历史消息')
+            : scope === 'all'
+              ? tr('搜索所有项目的未归档会话，每个会话显示一处匹配')
+              : tr('搜索本项目的插件和 CLI 会话，每个会话显示一处匹配'),
+        ),
+      page?.hits?.map((hit, i) =>
+        h(
+          'button',
+          {
+            className: 'cx-option cx-search-hit',
+            type: 'button',
+            key: i,
+            'aria-current': hit === resume?.hits[initial?.index],
+            onClick: () => locate(hit, { query: term, scope, page, index: i }),
+          },
           h(
             'span',
-            { className: 'cx-flex' },
-            h('strong', { className: 'cx-crop' }, hit.title),
-            hit.importId && h('small', null, tr('本机 CLI')),
-            h('time', null, workspaceTime(hit, visits)),
+            null,
+            h(
+              'span',
+              { className: 'cx-flex' },
+              h('strong', { className: 'cx-crop' }, hit.title),
+              hit.importId && h('small', null, tr('本机 CLI')),
+              h('time', null, workspaceTime(hit, visits)),
+            ),
+            scope === 'all' &&
+              h(
+                'div',
+                { className: 'cx-crop', title: hit.project },
+                projectLabel(hit.project, projects),
+              ),
+            h('span', { className: 'cx-snippet' }, h(MatchText, { hit })),
           ),
-          h('span', { className: 'cx-snippet' }, h(MatchText, { hit })),
+          icon('right', 14),
         ),
-        icon('right', 14),
       ),
-    ),
-    page?.error &&
-      h('div', { role: 'alert', className: 'cx-empty' }, page.error),
-    term &&
-      !page?.error &&
+      page?.error &&
+        h('div', { role: 'alert', className: 'cx-empty' }, page.error),
+      term &&
+        !page?.error &&
+        !loading &&
+        !page?.hits?.length &&
+        !page?.nextCursor &&
+        h('div', { className: 'cx-empty' }, tr('没有匹配的正文')),
+      loading &&
+        h('div', { role: 'status', className: 'cx-empty' }, tr('正在查找…')),
       !loading &&
-      !page?.hits?.length &&
-      !page?.nextCursor &&
-      h('div', { className: 'cx-empty' }, tr('没有匹配的正文')),
-    loading &&
-      h('div', { role: 'status', className: 'cx-empty' }, tr('正在查找…')),
-    !loading &&
-      page?.nextCursor &&
-      !page?.error &&
-      h(
-        'button',
-        {
-          className: 'cx-patch-more',
-          type: 'button',
-          onClick: () => setCursor(page.nextCursor),
-        },
-        tr('继续查找'),
-      ),
+        page?.nextCursor &&
+        !page?.error &&
+        h(
+          'button',
+          {
+            className: 'cx-patch-more',
+            type: 'button',
+            onClick: () => setCursor(page.nextCursor),
+          },
+          tr('继续查找'),
+        ),
+    ),
   )
 }
 
 const historyChanges = new Set()
 // The sidebar and Settings use the same opaque handles and cursor rules.
-function useHistoryPage(project, archived) {
+function useArchivePage(project) {
   const [reload, refresh] = useState(0)
   const [historyData, setHistoryData] = useState(null)
   const [pageCursor, setPageCursor] = useState('')
@@ -620,8 +636,8 @@ function useHistoryPage(project, archived) {
       'api/codex/history?' +
         new URLSearchParams({
           project,
-          archived: archived ? '1' : '0',
-          ...(archived && { autoTitles: '1' }),
+          archived: '1',
+          autoTitles: '1',
           cursor: pageCursor,
         }),
       {
@@ -653,33 +669,26 @@ function useHistoryPage(project, archived) {
         if (!controller.signal.aborted) setPaging(false)
       })
     return () => controller.abort()
-  }, [archived, project, pageCursor, reload])
+  }, [project, pageCursor, reload])
   return { historyData, paging, setPageCursor, reset }
 }
 
-function HistoryList({ project, archived, importThread, manage }) {
+function ArchiveList({ project, manage }) {
   const [query, setQuery] = useState('')
   const [notice, setNotice] = useState('')
   const [working, setWorking] = useState(false)
-  const { historyData, paging, setPageCursor } = useHistoryPage(project, archived)
-  const label = archived ? tr('搜索归档标题') : tr('搜索本机 CLI 会话')
+  const { historyData, paging, setPageCursor } = useArchivePage(project)
+  const label = tr('搜索归档标题')
   const rows = (historyData?.threads || []).filter((s) =>
     s.title.toLowerCase().includes(query.toLowerCase().trim()),
   )
-  async function change(action, row) {
+  async function unarchive(row) {
     if (working) return
     setWorking(true)
     setNotice('')
     try {
-      if (await manage(action, { ...row, project })) {
-        setNotice(
-          {
-            unarchive: tr('已解归档，可在「插件会话」中打开。'),
-            archive: tr('会话已归档。'),
-            delete: tr('会话已删除。'),
-          }[action],
-        )
-      }
+      if (await manage('unarchive', { ...row, project }))
+        setNotice(tr('已解归档，可在「会话」中打开。'))
     } catch (e) {
       setNotice(e.message)
     } finally {
@@ -691,12 +700,11 @@ function HistoryList({ project, archived, importThread, manage }) {
   return h(
     'div',
     { className: 'cx-history-list' },
-    archived &&
-      h(
-        'p',
-        { className: 'cx-archive-hint' },
-        tr('归档后仅显示标题和时间。解归档后才能查看和操作会话。'),
-      ),
+    h(
+      'p',
+      { className: 'cx-archive-hint' },
+      tr('归档后仅显示标题和时间。解归档后才能查看和操作会话。'),
+    ),
     h(
       'div',
       { className: 'cx-flex cx-search' },
@@ -711,52 +719,28 @@ function HistoryList({ project, archived, importThread, manage }) {
     notice &&
       h('div', { className: 'cx-archive-hint', role: 'status' }, notice),
     rows.map((row) =>
-      archived
-        ? h(
-            'div',
-            { key: row.id, className: 'cx-archived cx-flex' },
-            icon('archive', 17),
-            h(
-              'div',
-              null,
-              h(
-                'div',
-                { className: 'cx-crop', title: row.title },
-                row.title,
-              ),
-              h(
-                'small',
-                null,
-                new Date(row.updatedAt).toLocaleString(language()),
-              ),
-            ),
-            h(
-              'button',
-              {
-                type: 'button',
-                className: 'cx-action',
-                disabled: working || paging,
-                onClick: () => change('unarchive', row),
-              },
-              icon('reset', 14),
-              tr('解归档'),
-            ),
-          )
-        : h(
-            'div',
-            { key: row.id, className: 'cx-session-row cx-flex' },
-            option(
-              'terminal',
-              row.title,
-              null,
-              false,
-              () => importThread(row),
-              row.id,
-              workspaceTime(row),
-              project + ' · ' + row.title,
-            ),
-            h(SessionActions, { row, manage: change }),
-          ),
+      h(
+        'div',
+        { key: row.id, className: 'cx-archived cx-flex' },
+        icon('archive', 17),
+        h(
+          'div',
+          null,
+          h('div', { className: 'cx-crop', title: row.title }, row.title),
+          h('small', null, new Date(row.updatedAt).toLocaleString(language())),
+        ),
+        h(
+          'button',
+          {
+            type: 'button',
+            className: 'cx-action',
+            disabled: working || paging,
+            onClick: () => unarchive(row),
+          },
+          icon('reset', 14),
+          tr('解归档'),
+        ),
+      ),
     ),
     historyData?.error
       ? h('p', { role: 'alert' }, historyData.error)
@@ -768,9 +752,7 @@ function HistoryList({ project, archived, importThread, manage }) {
               ? tr('正在读取本机历史…')
               : query
                 ? tr('没有匹配的结果')
-                : archived
-                  ? tr('这个项目还没有归档会话')
-                  : tr('这个项目没有其他可打开的 CLI 会话'),
+                : tr('这个项目还没有归档会话'),
           ),
     historyData?.nextCursor &&
       h(
@@ -811,7 +793,6 @@ function Options({
   refresh,
   write,
   select,
-  importThread,
   manage,
   manageIndexed,
   readState,
@@ -828,9 +809,9 @@ function Options({
   change,
 }) {
   const [query, setQuery] = useState('')
-  const [local, setLocal] = useState(menu.hit ? 'text' : false)
+  const [view, setView] = useState(menu.hit ? 'text' : 'chats')
   const [delegatedOnly, setDelegatedOnly] = useState(false)
-  const textSearch = local === 'text'
+  const textSearch = view === 'text'
   if (menu.key === 'git')
     return h(GitOptions, {
       key: project,
@@ -940,7 +921,7 @@ function Options({
   const history = menu.key === 'history'
   const canFilter =
     history &&
-    !local &&
+    !textSearch &&
     (delegatedOnly || data.list.some((s) => s.delegation))
   const placeholder = canFilter
     ? tr('搜索会话、项目或任务 ID')
@@ -977,96 +958,66 @@ function Options({
             path,
           ),
         )
-  const tabs = history && project && !data.legacy && ui.SegmentedTabs
+  const tabs = history && project && !data.legacy
   return h(
     tabs ? HistoryTabs : 'div',
     tabs
       ? {
-          value: local,
-          change: (flag) => {
-            setLocal(flag)
+          value: view,
+          choices: [
+            ['chats', tr('会话')],
+            ['text', tr('正文搜索'), tr('搜索')],
+          ],
+          label: tr('历史会话范围'),
+          change: (next) => {
+            setView(next)
             setQuery('')
           },
         }
       : null,
-    history &&
-      project &&
-      !data.legacy &&
-      !ui.SegmentedTabs &&
-      h(
-        'div',
-        { className: 'cx-tabs' },
-        [false, 'text', true].map((flag) =>
-          h(
-            'button',
-            {
-              type: 'button',
-              key: String(flag),
-              'aria-pressed': flag === local,
-              onClick: () => {
-                setLocal(flag)
-                setQuery('')
-              },
-            },
-            flag === 'text'
-              ? tr('正文搜索')
-              : flag
-                ? tr('本项目 CLI')
-                : tr('插件会话'),
-          ),
-        ),
-      ),
-    local && !textSearch
-      ? h(HistoryList, {
-          key: project + String(local),
+    textSearch
+      ? h(BodySearch, {
+          key: JSON.stringify([project, session?.id]),
+          session,
+          visits: readState.visits,
           project,
-          archived: false,
-          importThread,
-          manage,
+          projects: data.projects,
+          request,
+          locate,
+          initial: menu.hit,
         })
-      : textSearch
-        ? h(BodySearch, {
-            key: JSON.stringify([project, session?.id]),
-            session,
-            visits: readState.visits,
-            project,
-            projects: data.projects,
-            request,
-            locate,
-            initial: menu.hit,
-          })
-        : h(
-            'div',
-            { className: 'cx-flex cx-search' },
-            icon('search'),
-            h(SearchInput, {
-              placeholder,
-              'aria-label': placeholder,
-              value: query,
-              onChange: (e) => setQuery(e.target.value),
+      : h(
+          'div',
+          { className: 'cx-flex cx-search' },
+          icon('search'),
+          h(SearchInput, {
+            placeholder,
+            'aria-label': placeholder,
+            value: query,
+            onChange: (e) => setQuery(e.target.value),
+          }),
+          workspace?.quick &&
+            !delegatedOnly &&
+            atom(WorkspaceFilter, {
+              value: workspace.filter,
+              change: workspace.chooseFilter,
             }),
-            workspace?.quick &&
-              !delegatedOnly &&
-              atom(WorkspaceFilter, {
-                value: workspace.filter,
-                change: workspace.chooseFilter,
-              }),
-            canFilter &&
-              h(
-                'button',
-                {
-                  type: 'button',
-                  className: 'cx-delegated-only',
-                  'aria-pressed': delegatedOnly,
-                  'aria-label': tr('仅看 DSH 委派'),
-                  title: tr('仅看 DSH 委派'),
-                  onClick: () => setDelegatedOnly((old) => !old),
-                },
-                delegatedOnly && icon('check', 13),
-                tr('DSH 委派'),
-              ),
-          ),
-    local
+          canFilter &&
+            h(
+              'button',
+              {
+                type: 'button',
+                className: 'cx-delegated-only',
+                'aria-pressed': delegatedOnly,
+                'aria-label': tr('仅看 DSH 委派'),
+                title: tr('仅看 DSH 委派'),
+                onClick: () => setDelegatedOnly((old) => !old),
+              },
+              delegatedOnly && icon('check', 13),
+              tr('DSH 委派'),
+            ),
+        ),
+    textSearch
       ? null
       : choices.length || (history && !delegatedOnly)
         ? history

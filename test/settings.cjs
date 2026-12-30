@@ -169,8 +169,7 @@ async function exercise(page) {
   await emptyProject.waitFor()
   assert.equal(await cx.locator('.cx-session-row').count(), 0)
   assert.equal(await button('已归档').count(), 0)
-  await button('本项目 CLI').click()
-  await cx.getByText('这个项目没有其他可打开的 CLI 会话').waitFor()
+  assert.equal(await button('本项目 CLI').count(), 0)
   await page.keyboard.press('Escape')
   await button('Codex 设置').click()
   await button('归档管理').click()
@@ -210,8 +209,7 @@ async function exercise(page) {
   await button('展开 · Codex工作区').click()
   await emptyProject.waitFor()
   assert.equal(await cx.locator('.cx-session-row').count(), 0)
-  await button('本项目 CLI').click()
-  await cx.getByText('这个项目没有其他可打开的 CLI 会话').waitFor()
+  assert.equal(await button('本项目 CLI').count(), 0)
   assert.ok(!seen.pageError)
   console.log(
     'PASS history actions, archive management, explicit open after restore, cancel and confirm deletion',

@@ -97,6 +97,18 @@ function searchFixture(t) {
 
 test('project search only returns visible message hits in this workspace and masks cross-project cursors', async (t) => {
   const { search, s, sessions } = searchFixture(t)
+  const allProjects = [s.project, '/another-allowed']
+  const across = await search({ allProjects })
+  assert.deepEqual(
+    across.hits.map((hit) => hit.project),
+    [s.project, s.project],
+  )
+  await assert.rejects(search({ cursor: across.nextCursor }), /重新搜索/)
+  await assert.rejects(
+    search({ allProjects: [s.project], cursor: across.nextCursor }),
+    /重新搜索/,
+  )
+  await assert.rejects(search({ allProjects, id: s.id }), /项目/)
   const original = structuredClone(sessions)
   const page = await search()
   assert.ok(page.nextCursor)
@@ -307,6 +319,31 @@ test(
         )
       }
     }
+    const across = await request({
+      action: 'search',
+      query: '紫藤样本',
+      allProjects: true,
+    })
+    assert.equal(across.hits.length, 2)
+    assert.equal(
+      across.hits.find((hit) => hit.project === opts.cwd).id,
+      imported.id,
+    )
+    const match = across.hits.find((hit) => hit.project === other)
+    assert.equal(match.turnId, foreign.turnId)
+    const remote = await request({
+      action: 'import',
+      id: match.importId,
+      project: other,
+    })
+    const located = await request({
+      action: 'locate',
+      project: other,
+      id: remote.id,
+      cursor: match.turnCursor,
+      turnId: match.turnId,
+    })
+    assert.equal(located.messages.at(-1).text, '其他项目的紫藤样本')
     // Returning to a branch source after restarting has no search cursor.
     const origin = await request({
       action: 'locate',

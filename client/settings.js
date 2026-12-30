@@ -721,10 +721,9 @@ function Preferences({
                 setSelection,
               ),
             ),
-          h(HistoryList, {
+          h(ArchiveList, {
             key: path,
             project: path,
-            archived: true,
             manage,
           }),
         ),

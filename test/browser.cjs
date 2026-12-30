@@ -707,7 +707,7 @@ async function exercise(page, project) {
     'archived thread is clickable',
   )
   await button('解归档').click()
-  await shown('已解归档，可在「插件会话」中打开。')
+  await shown('已解归档，可在「会话」中打开。')
   await button('返回 Codex').click()
   await cx.locator('.cx-welcome').waitFor()
   await button('展开 · Codex工作区').click()

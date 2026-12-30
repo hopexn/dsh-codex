@@ -308,7 +308,7 @@ async function exercise(page, project) {
   await cx.locator('.cx-history-pane').waitFor()
   await by('正文搜索', 'tab').click()
   await cx.getByRole('tabpanel', { name: '正文搜索' }).waitFor()
-  await by('插件会话', 'tab').click()
+  await by('会话', 'tab').click()
   await page.keyboard.press('Escape')
   seen.stage = 'model'
   await by('模型和思考强度').click()

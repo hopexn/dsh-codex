@@ -1665,24 +1665,25 @@ function Page({ tools, linked, renderFactorySlot, workspaces, dock }) {
     setPending(true)
     setActionError('')
     try {
+      const project = hit.project || current
       const result = hit.importId
         ? await request('', {
             action: 'import',
             id: hit.importId,
-            project: current,
+            project,
           })
         : null
       const id = result?.id || hit.id
       const target = await request(id, {
         action: 'locate',
         id,
-        project: current,
+        project,
         cursor: hit.turnCursor,
         turnId: hit.turnId,
       })
       if (token !== ticket.current) return
       if (result) setData(result)
-      move(current, id)
+      move(project, id)
       setAtEnd(false)
       if (!searchState) {
         setLocated({ hit, originId: view.id, messages: target.messages })
@@ -1690,7 +1691,7 @@ function Page({ tools, linked, renderFactorySlot, workspaces, dock }) {
       }
       // Import tokens are single use. A second visit to this match must
       // use the session we just imported, even when returning to page two.
-      const { index, page, query, within } = searchState
+      const { index, page, query, scope } = searchState
       const hits = result
         ? page.hits.map((item, i) =>
             i === index ? { ...item, id, importId: undefined } : item,
@@ -1701,7 +1702,7 @@ function Page({ tools, linked, renderFactorySlot, workspaces, dock }) {
         search: {
           index,
           query,
-          within,
+          scope,
           page: { hits, nextCursor: page.nextCursor },
         },
         messages: target.messages,
@@ -2997,7 +2998,6 @@ function Page({ tools, linked, renderFactorySlot, workspaces, dock }) {
     manageIndexed,
     request,
     locate,
-    importThread: (row) => submit('import', row),
     pending,
     drafts,
     hasImages: attachments.has,
