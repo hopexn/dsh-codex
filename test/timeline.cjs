@@ -57,6 +57,9 @@ async function exercise(page) {
   const button = (name) => cx.getByRole('button', { name, exact: true }).first()
   const editor = cx.getByRole('textbox', { name: '任务', exact: true })
   const dock = cx.locator('.timeline-dock')
+  const history = cx.locator('.cx-workspace > .cx-history-pane')
+  const divider = history.getByRole('separator', { name: '调整工作区宽度' })
+  const expand = button('展开 · Codex工作区')
   const tree = page.locator(
     '.cx-timeline-panel .dsh-timeline[data-timeline-dock-open=true]',
   )
@@ -101,8 +104,36 @@ async function exercise(page) {
   const beforeTimeline = await sessionRows()
   seen.stage = 'host preference blocks auto-open and controls precision'
   await run(0)
+  seen.stage = 'Timeline keeps the workspace docked without resetting its search'
+  await divider.press('End')
+  const preferred = (await history.boundingBox()).width
+  const search = history.getByRole('textbox', { name: '搜索会话或项目' })
+  await search.fill('测试')
+  await editor.fill('展开时间线时的草稿')
   await dock.locator('.timeline-dock-toggle').press('Enter')
   await tree.getByText(titles[0], { exact: true }).waitFor()
+  assert.ok(await history.isVisible(), '打开时间线应保留固定的左栏')
+  assert.equal(await search.inputValue(), '测试')
+  const left = await history.boundingBox()
+  const main = await cx.locator('.cx-main').boundingBox()
+  const rightPanel = await cx.locator('.cx-timeline-panel').boundingBox()
+  assert.ok(left.width >= 264 && left.width < preferred)
+  assert.ok(main.width >= 400 && rightPanel.width >= 300)
+  assert.equal(left.y, main.y)
+  assert.equal(left.x + left.width, main.x)
+  assert.equal(main.x + main.width, rightPanel.x)
+  assert.ok(await dock.evaluate((el) => el.scrollWidth <= el.clientWidth))
+  // A key press against the temporary limit must not replace the wider preference.
+  await divider.press('ArrowRight')
+  seen.stage = 'redock the workspace while Timeline remains open'
+  await button('收起 · Codex工作区').click()
+  await expand.waitFor()
+  assert.ok(await tree.isVisible())
+  await expand.press('Enter')
+  await divider.waitFor()
+  assert.equal(await cx.locator('.cx-history-popup').count(), 0)
+  assert.ok(await tree.isVisible())
+  assert.equal(await editor.inputValue(), '展开时间线时的草稿')
   await assertStandalone()
   assert.deepEqual(await sessionRows(), beforeTimeline)
   assert.doesNotMatch(await tree.innerText(), /不应写入/)
@@ -111,6 +142,8 @@ async function exercise(page) {
   assert.equal(await button('返回独立 Codex 面板').count(), 0)
   await dock.locator('.timeline-dock-toggle').press('Enter')
   await tree.waitFor({ state: 'hidden' })
+  assert.equal((await history.boundingBox()).width, preferred)
+  await divider.press('Enter')
   seen.stage = 'second turn on the same thread'
   await run(1)
   seen.stage = 'switch from a session-bound file tab to Timeline'
@@ -121,6 +154,7 @@ async function exercise(page) {
   await file.waitFor()
   await dock.click()
   await tree.getByText(titles[1], { exact: true }).waitFor()
+  await divider.waitFor()
   await assertStandalone()
   assert.equal(await editor.inputValue(), '切换工具保留草稿')
   await file.waitFor({ state: 'hidden' })
@@ -164,6 +198,13 @@ async function exercise(page) {
     })
   await dock.click()
   await tree.getByText(titles[2], { exact: true }).waitFor()
+  await expand.click()
+  const popup = cx.getByRole('dialog', { name: 'Codex工作区' })
+  await popup.waitFor()
+  assert.equal(await divider.count(), 0)
+  await page.keyboard.press('Escape')
+  await popup.waitFor({ state: 'hidden' })
+  assert.ok(await tree.isVisible())
   assert.notEqual(await task.getAttribute('data-tree-id'), second)
   assert.equal(await tree.locator('select option').count(), 1)
   assert.equal(await editor.inputValue(), '输入法草稿')
@@ -186,7 +227,7 @@ withDsh({
 }).then(
   () =>
     console.log(
-      'PASS native timeline settings, turns, independent chats, narrow dark mode and draft',
+      'PASS native timeline settings, workspace docking, widths, turns, independent chats, narrow dark mode and draft',
     ),
   (error) => {
     console.error(

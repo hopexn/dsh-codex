@@ -63,9 +63,8 @@ function Page({ tools, linked, renderFactorySlot, workspaces, dock }) {
   }, [data.list, live, newer])
   const readState = useReadState(
     taskList,
-    !screen && !located && !reviewKey && atEnd && data.id === view.id
-      ? view.id
-      : '',
+    !screen && data.id === view.id ? session?.id : '',
+    !located && !reviewKey && atEnd,
   )
   const groups = taskGroups(taskList, readState.unread)
   const [fallbackNotice, setFallbackNotice] = useState('')
@@ -2247,9 +2246,8 @@ function Page({ tools, linked, renderFactorySlot, workspaces, dock }) {
     session?.updatedAt,
   ])
 
-  const workspace = useWorkspaceLayout(
-    !screen && !diff && !(timeline?.expanded && dock?.SessionProvider),
-  )
+  const showTimeline = !diff && timeline?.expanded && !!dock?.SessionProvider
+  const workspace = useWorkspaceLayout(!screen && !diff, showTimeline)
   function trigger(type, label, style, ...children) {
     const opened =
       menu?.key === type || (type === 'settings' && menu?.key === 'model')
@@ -3416,7 +3414,7 @@ function Page({ tools, linked, renderFactorySlot, workspaces, dock }) {
               all: () => openHistory(),
             }),
         ),
-        !diff && timeline?.expanded && dock?.SessionProvider &&
+        showTimeline &&
           h(TimelineDock, { session, timeline, dock, panel: true }),
         diff &&
           h(DiffPanel, {

@@ -425,6 +425,7 @@ function MatchText({ hit }) {
 
 function BodySearch({
   session,
+  visits,
   project,
   projects,
   request,
@@ -553,8 +554,8 @@ function BodySearch({
             'span',
             { className: 'cx-flex' },
             h('strong', { className: 'cx-crop' }, hit.title),
-            hit.importId && h('small', null, tr('只读导入')),
-            h('time', null, timeLabel(hit.updatedAt)),
+            hit.importId && h('small', null, tr('本机 CLI')),
+            h('time', null, workspaceTime(hit, visits)),
           ),
           h('span', { className: 'cx-snippet' }, h(MatchText, { hit })),
         ),
@@ -746,12 +747,12 @@ function HistoryList({ project, archived, importThread, manage }) {
             option(
               'terminal',
               row.title,
-              tr('只读'),
+              null,
               false,
               () => importThread(row),
               row.id,
-              timeLabel(row.updatedAt),
-              project + ' · ' + row.title + tr(' · 以只读模式打开'),
+              workspaceTime(row),
+              project + ' · ' + row.title,
             ),
             h(SessionActions, { row, manage: change }),
           ),
@@ -1026,6 +1027,7 @@ function Options({
         ? h(BodySearch, {
             key: JSON.stringify([project, session?.id]),
             session,
+            visits: readState.visits,
             project,
             projects: data.projects,
             request,

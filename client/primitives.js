@@ -226,9 +226,15 @@ function SearchInput(props) {
 }
 function HistoryTabs({ value, change, children }) {
   const id = useId()
+  const short = [tr('会话'), tr('搜索'), 'CLI']
   const items = [tr('插件会话'), tr('正文搜索'), tr('本项目 CLI')].map(
     (label, i) => ({
-      label: h('span', { className: 'cx-crop', title: label }, label),
+      label: h(
+        'span',
+        { className: 'cx-crop cx-history-tab', title: label },
+        h('span', null, label),
+        h('span', { 'aria-hidden': true }, short[i]),
+      ),
       value: String(i),
       id: id + '-tab-' + i,
       panelId: id + '-body',

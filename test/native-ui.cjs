@@ -343,6 +343,10 @@ async function exercise(page, project) {
   const tree = cx.locator('.cx-timeline-panel .dsh-timeline[data-timeline-dock-open=true]')
   await dock.getByText('50.00%').waitFor({ timeout: 20000 })
   await tree.getByText('验证输出', { exact: true }).waitFor()
+  assert.ok(
+    await cx.locator('.cx-workspace > .cx-history-pane').isVisible(),
+    '时间线自动展开时应保留固定的工作区',
+  )
   assert.deepEqual(await sessionRows(), beforeTimeline)
   const task = tree.locator('.timeline-task').filter({ hasText: '验证输出' })
   await task.locator('[data-task-id]').getByText('进行中').waitFor()

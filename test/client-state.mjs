@@ -6,6 +6,72 @@ import { runInNewContext } from 'node:vm'
 const source = (name) =>
   readFileSync(new URL('../client/' + name + '.js', import.meta.url), 'utf8')
 
+test('workspace uses DSH elapsed time, local visits and the chosen plugin language', () => {
+  const now = Date.UTC(2026, 11, 29)
+  const calls = []
+  const ui = {
+    relativeTime(at, current) {
+      calls.push([at, current])
+      return { unit: 'hours', n: 6 }
+    },
+  }
+  let language = 'zh'
+  const copy = runInNewContext(source('i18n') + '\ntranslations')
+  const time = runInNewContext(source('workspace') + '\nworkspaceTime', {
+    ui,
+    language: () => language,
+    localeService: {
+      getSnapshot: () => ({ active: 'zh' }),
+      bind:
+        (ns) =>
+        (key, { n }) =>
+          [ns, key, n].join('/'),
+    },
+    tr: (label, { n }) => copy[label][1].replace('{n}', n),
+  })
+  const row = { id: 'chat', updatedAt: now - 60000 }
+  const visits = { chat: now - 6 * 3600000 }
+  assert.equal(time(row, visits, now), 'workspace/time.hours/6')
+  language = 'ja'
+  assert.equal(time(row, {}, now), '6時間')
+  assert.deepEqual(calls, [
+    [visits.chat, now],
+    [row.updatedAt, now],
+  ])
+  assert.equal(time({}, undefined, now), '')
+})
+
+test('workspace buckets on older DSH, clock skew and invalid width preferences', () => {
+  let stored
+  const { time, width } = runInNewContext(
+    source('workspace') +
+      '\n;({ time: workspaceTime, width: savedWorkspaceWidth })',
+    {
+      ui: {},
+      language: () => 'zh',
+      localeService: { getSnapshot: () => ({ active: 'en' }) },
+      tr: (label, { n }) => label.replace('{n}', n),
+      localStorage: { getItem: () => stored },
+    },
+  )
+  const now = Date.UTC(2026, 11, 29)
+  for (const [minutes, text] of [
+    [-1, '刚刚'],
+    [0, '刚刚'],
+    [1, '1分钟'],
+    [59, '59分钟'],
+    [60, '1小时'],
+    [1440, '1天'],
+    [30 * 1440, '1个月'],
+    [365 * 1440, '1年'],
+  ])
+    assert.equal(time({ updatedAt: now - minutes * 60000 }, {}, now), text)
+  for (stored of [null, 'NaN', '-20', '263', '360px', 'Infinity', '641'])
+    assert.equal(width(), null)
+  stored = '384'
+  assert.equal(width(), 384)
+})
+
 test('tab drafts restore text and saved comments without restoring execution options', () => {
   const comment = {
     id: 'note',

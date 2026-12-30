@@ -51,6 +51,18 @@ async function exercise(page, project) {
   const group = tree.getByRole('group', { name: folder, exact: true })
   const card = page.locator('.cx-ws-preview')
   const float = button('展开 · Codex工作区', cx)
+  const handle = tree.getByRole('separator', { name: '调整工作区宽度' })
+  const width = async () => Math.round((await tree.boundingBox()).width)
+  const dragBy = async (dx) => {
+    const rect = await handle.boundingBox()
+    const x = rect.x + rect.width / 2
+    const y = rect.y + rect.height / 2
+    await page.mouse.move(x, y)
+    await page.mouse.down()
+    await page.mouse.move(x + dx, y, { steps: 8 })
+    await page.mouse.up()
+  }
+  const age = (name) => button(name).locator('time').textContent()
   const send = async (text) => {
     await editor.fill(text)
     await editor.press('Enter')
@@ -151,6 +163,12 @@ async function exercise(page, project) {
     await send('/rename ' + first)
     await cx.getByText('已重命名为「' + first + '」。').waitFor()
     await button(first, group).waitFor()
+    assert.equal(await age(first), '刚刚')
+    assert.doesNotMatch(
+      await button(first).getAttribute('title'),
+      /只读|可写|完全访问/,
+    )
+    assert.equal(await button('权限', cx).innerText(), '只读')
     const tab = (name) => tree.getByRole('tab', { name, exact: true })
     const field = tree.getByRole('textbox', { name: '搜索会话或项目' })
     await field.fill('没有此项目')
@@ -158,6 +176,40 @@ async function exercise(page, project) {
     await field.fill('启动')
     await field.dispatchEvent('keydown', { key: 'Enter', isComposing: true })
     assert.equal(await field.inputValue(), '启动')
+    seen.stage = 'resize without remounting search or the conversation'
+    const originalWidth = await width()
+    await editor.fill(draft)
+    await dragBy(70)
+    assert.equal(await width(), originalWidth + 70)
+    assert.equal(await field.inputValue(), '启动')
+    assert.equal(await editor.inputValue(), draft)
+    await handle.press('ArrowLeft')
+    assert.equal(await width(), originalWidth + 62)
+    await handle.dispatchEvent('keydown', { key: 'Enter', isComposing: true })
+    assert.equal(await width(), originalWidth + 62)
+    await handle.press('Home')
+    assert.equal(
+      await width(),
+      Number(await handle.getAttribute('aria-valuemin')),
+    )
+    assert.ok(
+      await tree
+        .locator('.cx-history-scroll')
+        .evaluate((el) => el.scrollWidth <= el.clientWidth),
+    )
+    assert.ok(await tab('插件会话').isVisible())
+    assert.ok(await tab('正文搜索').isVisible())
+    assert.ok(await tab('本项目 CLI').isVisible())
+    await shot('minimum')
+    await handle.press('End')
+    assert.equal(
+      await width(),
+      Number(await handle.getAttribute('aria-valuemax')),
+    )
+    await handle.dblclick()
+    assert.equal(await width(), originalWidth)
+    assert.equal(await editor.inputValue(), draft)
+    await editor.fill('')
     await field.press('ArrowDown')
     assert.equal(
       await button(first).evaluate((el) => el === document.activeElement),
@@ -244,6 +296,13 @@ async function exercise(page, project) {
     await group
       .getByRole('img', { name: '执行中' })
       .waitFor({ state: 'detached' })
+    seen.stage = 'elapsed time follows visits independently of read marks'
+    await page.clock.setFixedTime(new Date(Date.now() + 6 * 3600000))
+    await button('展开 · ' + folder).click()
+    assert.equal(await age(second), '6小时')
+    await action('标为已读', second)
+    assert.equal(await age(second), '6小时')
+    await action('标为未读', second)
     seen.stage = 'history on Codex page only'
     await button('新建会话', page).first().click()
     await cx.waitFor({ state: 'detached' })
@@ -254,8 +313,10 @@ async function exercise(page, project) {
     )
     await button('Codex', page).first().click()
     await button(first).waitFor()
+    assert.equal(await age(second), '6小时')
     await button(first).click()
     await cx.getByText('OK 1', { exact: true }).first().waitFor()
+    assert.equal(await age(first), '刚刚')
     await page.emulateMedia({ colorScheme: 'light' })
     await page.waitForFunction(
       () => !document.body.hasAttribute('data-ds-dark-theme'),
@@ -293,17 +354,49 @@ async function exercise(page, project) {
       () => document.querySelector('.cx-history-pane')?.clientWidth >= 400,
     )
     await shot('wide')
+    seen.stage = 'remember width while making room for the conversation'
+    await dragBy(160)
+    const preferred = await width()
+    assert.ok(preferred > 550)
     await page.setViewportSize({ width: 1320, height: 860 })
+    await page.waitForFunction(
+      (px) =>
+        document.querySelector('.cx-ws-resize')?.getAttribute('aria-valuenow') <
+        px,
+      preferred,
+    )
+    assert.ok(
+      (await width()) <= (await cx.locator('.cx-main').boundingBox()).width,
+    )
+    await page.setViewportSize({ width: 1820, height: 946 })
+    await page.waitForFunction(
+      (px) => document.querySelector('.cx-history-pane')?.offsetWidth === px,
+      preferred,
+    )
+    await handle.press('Enter')
+    await page.setViewportSize({ width: 1320, height: 860 })
+    await page.waitForFunction(
+      (px) => document.querySelector('.cx-history-pane')?.offsetWidth === px,
+      originalWidth,
+    )
+    await dragBy(48)
     await action('新会话', folder)
     assert.equal(await editor.inputValue(), draft)
     await page.emulateMedia({ colorScheme: 'dark' })
     seen.stage = 'narrow dark history'
     await page.setViewportSize({ width: 390, height: 760 })
     await tree.waitFor({ state: 'detached' })
+    // The workspace can undock one frame before the outer DSH sidebar
+    // changes to a drawer. Compare both positions in the settled frame.
+    await page.waitForFunction(
+      () => document.querySelector('.dscx')?.clientWidth === innerWidth,
+    )
     const floating = await float.boundingBox()
     await float.click()
     const popup = cx.getByRole('dialog', { name: 'Codex工作区' })
     await popup.waitFor()
+    assert.equal(await handle.count(), 0)
+    assert.equal(await age(second), '6小时')
     assert.ok(await popup.evaluate((el) => el.scrollWidth <= el.clientWidth))
     await page.waitForFunction(
       () =>
@@ -347,6 +440,7 @@ async function exercise(page, project) {
     await page.setViewportSize({ width: 1320, height: 860 })
     await checkProject(other)
     assert.equal(await editor.inputValue(), '另一个项目的草稿')
+    assert.equal(await width(), originalWidth + 48)
     seen.stage = 'persisted history layout'
     await filter('仅显示已归档')
     await button('收起 · Codex工作区').click()
@@ -370,6 +464,10 @@ async function exercise(page, project) {
     assert.equal(await button(first).count(), 0)
     await filter('隐藏已归档')
     await button(first).waitFor()
+    assert.equal(await width(), originalWidth + 48)
+    assert.equal(await age(second), '6小时')
+    await handle.press('Enter')
+    assert.equal(await width(), originalWidth)
     assert.equal(await editor.inputValue(), '另一个项目的草稿')
     assert.equal(seen.count, 2)
     assert.ok(!seen.pageError)

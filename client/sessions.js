@@ -1,17 +1,20 @@
 const readKey = 'dsh.codex.read.v1'
+const visitKey = 'dsh.codex.workspace.visits.v1'
 const relationLabels = { side: '侧聊', fork: '分支', edit: '重发' }
 const activeStatus = (s) => ['running', 'stopping'].includes(s.status)
-// A browser records only local session IDs and completion times. Establish
-// a baseline on the first visit, then track tasks even outside this panel.
-function useReadState(list, visibleId) {
-  const [seen, setSeen] = useState(() => {
-    try {
-      const stored = JSON.parse(localStorage.getItem(readKey))
-      if (stored && typeof stored === 'object') return stored
-    } catch {}
-    return {}
-  })
+function sessionTimes(key) {
+  try {
+    const stored = JSON.parse(localStorage.getItem(key))
+    if (stored && typeof stored === 'object' && !Array.isArray(stored))
+      return stored
+  } catch {}
+  return {}
+}
+function useReadState(list, openedId, atEnd) {
+  const [seen, setSeen] = useState(() => sessionTimes(readKey))
+  const [visits, setVisits] = useState(() => sessionTimes(visitKey))
   const [visible, setVisible] = useState(!document.hidden)
+  const visibleId = atEnd && openedId
   const lastOpen = useRef('')
   const started = useRef(Date.now())
   useEffect(() => {
@@ -19,6 +22,22 @@ function useReadState(list, visibleId) {
     document.addEventListener('visibilitychange', update)
     return () => document.removeEventListener('visibilitychange', update)
   }, [])
+  // A visit is a foreground navigation, independent of task updates, scroll
+  // position and manual read marks. Keep just local IDs and timestamps.
+  useEffect(() => {
+    if (!visible || !openedId) return
+    const stored = sessionTimes(visitKey)
+    const next = {}
+    for (const { id } of list) {
+      const stamp = stored[id] ?? visits[id]
+      if (Number.isFinite(stamp) && stamp > 0) next[id] = stamp
+    }
+    next[openedId] = Date.now()
+    setVisits(next)
+    try {
+      localStorage.setItem(visitKey, JSON.stringify(next))
+    } catch {}
+  }, [visible, openedId])
   useEffect(() => {
     if (!list.length) return
     const opened = visible && list.find((s) => s.id === visibleId)
@@ -53,6 +72,7 @@ function useReadState(list, visibleId) {
     }
   }, [seen])
   return {
+    visits,
     unread: (s) =>
       !activeStatus(s) && seen[s.id] != null && seen[s.id] !== s.updatedAt,
     mark: (s, read) =>
@@ -397,7 +417,6 @@ function SessionGroups({
             s.delegation && s.delegation.status !== s.status
               ? tr('会话') + taskLabel(s)
               : taskLabel(s),
-            accessLabel(s.write),
             relation,
           ]
             .filter(Boolean)
@@ -406,7 +425,6 @@ function SessionGroups({
           const readLabel = unread ? tr('标为已读') : tr('标为未读')
           const meta = [
             s.status !== 'done' || s.queuePaused ? taskLabel(s) : '',
-            s.write && accessLabel(s.write),
             s.delegation && delegationName(s.delegation),
           ]
             .filter(Boolean)
@@ -415,11 +433,7 @@ function SessionGroups({
             'div',
             { key: s.id, className: 'cx-session-row cx-flex' },
             option(
-              s.write === 'full'
-                ? 'unlock'
-                : s.relation
-                  ? 'branch'
-                  : 'chat',
+              s.relation && 'branch',
               s.title,
               meta,
               s.id === session?.id,
@@ -434,7 +448,7 @@ function SessionGroups({
                     title: tr('未读'),
                   }),
                 s.pinned && icon('pin', 14),
-                timeLabel(s.updatedAt),
+                workspaceTime(s, readState.visits),
               ),
               path + ' · ' + s.title + ' · ' + hint,
             ),

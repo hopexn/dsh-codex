@@ -213,6 +213,8 @@ When the CLI reports plan steps, a native progress bar appears above the compose
 
 The bar follows Timeline's precision and segment settings. Auto-expand opens the first tree on wide screens when the sidebar is free. Open it manually on narrow screens or when another tool is open. Local steps remain visible if Timeline is disabled, unavailable, or fails to sync.
 
+On wide screens, opening Timeline leaves **Codex workspaces** open or collapsed as you left it. You can collapse, reopen, or resize the left pane with Timeline open. If the three columns need more room, the left pane temporarily narrows and returns to its preferred width when you close Timeline.
+
 Steps come from CLI plan events or `dsh_update_plan`. New regular App Server chats offer this tool when Timeline is enabled. Existing chats may lack it. Try asking Codex to “List the steps with `dsh_update_plan`, update each one as you finish, and record the final status.” Free-form replies and plan documents do not automatically become steps.
 
 Each Codex chat with a plan uses a separate DSH session for its task trees. Timeline opens inside Codex without selecting its storage session. Codex stays selected when switching between Timeline and DSH sidebar tools. Opening a sidebar tool again collapses Timeline. Sync sends only step names and states. DSH stores the tree and the local Codex index stores its reference. Sync alone does not message the DSH model or generate scheduled reports. Sidebar pause, resume, and discussion requests go to the DSH agent. **Use Stop in the Codex composer to interrupt Codex.**
@@ -235,6 +237,10 @@ Open **Reports** in the task sidebar. Reports use the main DSH chat's model and 
 
 On wide screens, **Codex workspaces** docks chat history on the left inside Codex. Collapse it from the pane header and reopen it with the floating sidebar icon at the upper left of the chat. On narrow screens and older DSH versions, the same icon opens a workspace popup. On supported hosts, hover over a project for active and archived chats. A spinner marks projects with running tasks.
 
+Drag the right edge or focus the divider and use the left and right arrow keys to resize the pane. Double-click the divider or press Enter to restore the default width. The browser remembers your chosen width. The sidebar uses at most half the available Codex panel.
+
+The time beside a chat shows how long ago you last opened it in this browser. Chats without a recorded visit use their last update time. Background progress and manual read marks leave visit times unchanged. View and change access in the composer's **Permissions** menu.
+
 In **Codex workspaces → Plugin chats**, filter by title or path. Click the folder icon beside a project to expand or collapse its chats. Pin important chats at the top. Hover over a row or focus it to reveal actions. Touch devices show them directly. Reading the latest message clears the unread indicator, which is stored in the current browser.
 
 - **Import.** **Project CLI** lists local history in the same directory, querying up to 50 chats at a time and filtering out chats already indexed. Load older entries in the list or the transcript. Newly imported chats are read-only. Reopening a known chat preserves its permissions.
@@ -243,7 +249,7 @@ In **Codex workspaces → Plugin chats**, filter by title or path. Click the fol
 - **Archive.** Choose **… → Archive** in either list. The docked pane also has an archive button on each idle chat and offers **Undo** in the notification. Archived chats are hidden by default and excluded from content search and references. The filter beside the search field can include archived chats or show only those chats. Restore a chat in the list, in a project hover card, or under **Settings → Archived chats**. Restoring a chat resets it to read-only.
 - **Delete.** Use `/delete` or the row menu and verify the title. Deleting a local CLI thread is permanent and leaves project files unchanged. Cloud tasks and entries without local threads are removed only from the panel. Restore archived chats first, stop active work, and resolve pending messages. Archiving and deletion require App Server mode. Local deletion also needs CLI support for `thread/delete`.
 
-[Chat actions](docs/session-actions.png) · [Quoting a selection](docs/reference.png) · [Groups and pins](docs/organized.png) · [Search](docs/body-search.png) · [Located turn](docs/located.png)
+[Workspace sidebar](docs/workspace-history.png) · [Resizing in dark mode](docs/workspace-resize.png) · [Chat actions](docs/session-actions.png) · [Quoting a selection](docs/reference.png) · [Groups and pins](docs/organized.png) · [Search](docs/body-search.png) · [Located turn](docs/located.png)
 
 ### Jump between turns
 
@@ -508,7 +514,7 @@ Set `TEST_DSH` per suite. The `browser`, `settings`, `tool-timeline`, and `dsh-a
 | `node test/reply-files.cjs` | Confirmed CLI permissions, a simulated server volume, distinct same-name workbooks, native Excel preview, original downloads, permission changes, keyboard, IME and narrow dark layout. Tested with DSH 0.4.0-rc.1. |
 | `node test/plan-questions.cjs` | Native DSH cards in default and plan mode, same-turn replies, single-choice navigation, skipping, IME, language changes, draft recovery, answer review, stop behavior, narrow dark layout, and automatic exit from plan mode. |
 | `node test/language.cjs` | Eight languages, following or overriding DSH, draft retention, persisted settings, and effort labels. |
-| `node test/workspace.cjs` | Static project title, collapse and floating reopen controls, project switching and grouping, content search, running tasks, archive filters, undo, hover restore, keyboard and IME input, project drafts, and narrow dark layout. |
+| `node test/workspace.cjs` | Static project title, resizing and saved widths, elapsed visit times, collapse and reopen controls, project switching and grouping, content search, running tasks, archive filters, undo, hover restore, keyboard and IME input, project drafts, and narrow dark layout. |
 | `node test/project-picker.cjs` | Folder selection and cancellation, recent projects, workspace switching, draft isolation, branches, and worktree creation on first send. |
 | `node test/instructions.cjs` | Read-only viewing, editing, preview, selection, creation, save conflicts, discard confirmation, IME, narrow dark layout, and chat drafts. |
 | `node test/turn-navigation.cjs` | Previews, keyboard jumps, draft reload and removal, windowed replies, search, and scroll position across eight CLI turns and 40 simulated older turns. |
@@ -520,7 +526,7 @@ Set `TEST_DSH` per suite. The `browser`, `settings`, `tool-timeline`, and `dsh-a
 | `node test/review-images.cjs` | CLI features, persistent review marks, commit picker, image retrieval and draft reuse. |
 | `node test/schedule.cjs` | Native automation navigation and draft transfer without submission. |
 | `node test/native-ui.cjs` | DSH settings and fonts, permissions, menus, images, tools, links, approvals, diff comments, native progress, task trees, keyboard interaction, and drafts. Subagent cards use simulated snapshots. |
-| `node test/timeline.cjs` | Auto-expand preferences, precision, segments, multiple trees, chat isolation, narrow dark layout, and IME drafts. |
+| `node test/timeline.cjs` | Auto-expand preferences, workspace docking and width restoration, precision, segments, multiple trees, chat isolation, narrow dark layout, and IME drafts. |
 | `node test/dsh-agent.cjs` | All six delegation tools, live panel updates, follow-ups, stopping, review notifications, and real edits in a temporary Git project. Both models are simulated locally. |
 
 Cloud submissions and OAuth responses use test doubles. These tests do not submit live cloud tasks or authorize real accounts.
