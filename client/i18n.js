@@ -603,6 +603,7 @@ const translations = {
   '差异已更新，将保留选中时的片段': ['The diff changed. The original selection will be kept.'],
   '点击同一段的另一个 ＋ 可选多行': ['Click another + in the same block to select multiple lines'],
   '命令': ['Command', 'コマンド', 'Comando', 'Commande', 'Befehl', 'Команда', 'Comando'],
+  '命令输出（原命令不可用）': ['Output (command unavailable)', '出力（元のコマンドは不明）', 'Salida (comando no disponible)', 'Sortie (commande indisponible)', 'Ausgabe (Befehl nicht verfügbar)', 'Вывод (команда недоступна)', 'Saída (comando indisponível)'],
   '差异': ['Diff', '差分', 'Diferencias', 'Diff', 'Diff', 'Изменения', 'Diferenças'],
   '未应用的变更': ['Unapplied changes'],
   '已运行 ': ['Ran '],

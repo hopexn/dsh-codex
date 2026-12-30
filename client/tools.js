@@ -8,6 +8,15 @@ const toolIcons = {
   未应用的变更: 'files',
 }
 
+function isCommandResult(kind) {
+  return (
+    kind === '执行中' ||
+    kind === '命令结果' ||
+    kind === '命令中断' ||
+    /^退出码 -?\d+$/.test(kind)
+  )
+}
+
 // Group the presentation only. Pair parallel commands by id before
 // grouping, even when output arrives after another command or a reply.
 function transcriptRows(messages) {
@@ -16,7 +25,7 @@ function transcriptRows(messages) {
   for (const m of messages) {
     if (!m.commandId) continue
     if (m.kind === '命令') commands.add(m.commandId)
-    else results.set(m.commandId, m)
+    else if (isCommandResult(m.kind)) results.set(m.commandId, m)
   }
   const rows = []
   let group
@@ -26,9 +35,21 @@ function transcriptRows(messages) {
     else rows.push(...group.steps, ...(group.diff ? [group.diff] : []))
     group = null
   }
-  for (const message of messages) {
-    const { kind, commandId, turnId } = message
-    if (kind !== '命令' && commands.has(commandId)) continue
+  for (const row of messages) {
+    const { commandId, turnId } = row
+    const output = isCommandResult(row.kind)
+    if (
+      output &&
+      commandId &&
+      (commands.has(commandId) || results.get(commandId) !== row)
+    )
+      continue
+    // Older snapshots and late results can lack the original command.
+    // Keep the output in the tool group, never in the error notice.
+    const message = output
+      ? { kind: '命令', text: '', key: row.key, commandId, turnId }
+      : row
+    const { kind } = message
     const call = Object.hasOwn(toolIcons, kind)
     const note = kind === 'Codex' && message.commentary && !message.plan
     if (!call && !note && kind !== '差异') {
@@ -51,7 +72,7 @@ function transcriptRows(messages) {
       group.steps.push(message)
       continue
     }
-    const result = results.get(commandId)
+    const result = output ? row : results.get(commandId)
     const exit = result?.kind
     const failed =
       kind === '未应用的变更' ||
@@ -196,7 +217,7 @@ function CommandOutput({ step, active }) {
       ),
     (!raw && view) ||
       atom(ui.TerminalBlock, {
-        command: message.text,
+        command: message.text || '…',
         output: result?.text,
         copyText: result?.text,
         labels: {
@@ -219,7 +240,7 @@ function CommandOutput({ step, active }) {
 function ToolStep({ step, active, onResize }) {
   const [expanded, setExpanded] = useState(false)
   const { message, result, failed, interrupted, running } = step
-  const { kind, text } = message
+  const { kind } = message
   const ms = result?.durationMs ?? message.durationMs
   const status = failed
     ? result?.kind.startsWith('退出码 ')
@@ -237,6 +258,7 @@ function ToolStep({ step, active, onResize }) {
     ms > 0 && duration(ms),
   )
   if (kind === '命令') {
+    const text = message.text || tr('命令输出（原命令不可用）')
     const brief = commandPreview(text)
     return h(
       'details',
@@ -281,6 +303,7 @@ function ToolStep({ step, active, onResize }) {
           ),
     )
   }
+  const { text } = message
   const description = message.toolState
     ? text.replace(/^(已完成|进行中|失败)( · |$)/, '')
     : text

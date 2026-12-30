@@ -117,6 +117,25 @@ test('streamed text and parallel commands are finalized once without losing long
   assert.equal(s.messages[1].commandId, s.messages[4].commandId)
 })
 
+test('text budget evicts a complete command pair without losing a parallel stream', () => {
+  const s = fresh()
+  const add = (kind, text, commandId) =>
+    put(s, { turnId: 't', kind, text, commandId })
+  add('你', 'prompt')
+  add('命令', 'slow', 'a')
+  add('命令', 'quick', 'b')
+  add('执行中', 'partial', 'a')
+  add('退出码 0', 'x'.repeat(30000), 'b')
+  for (let i = 0; i < 19; i++) add('Codex', 'y'.repeat(30000))
+  assert.equal(s.older, true)
+  assert.deepEqual(
+    s.messages.slice(0, 3).map((m) => m.text),
+    ['prompt', 'slow', 'partial'],
+  )
+  assert.ok(!s.messages.some((m) => m.commandId === 'b'))
+  assert.ok(s.messages.reduce((sum, m) => sum + m.text.length, 0) <= 600000)
+})
+
 test('context follows the last call, independently from cumulative thread usage', () => {
   const s = fresh()
   const record = turnRecorder(s)

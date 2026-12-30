@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { readFileSync } from 'node:fs'
 import { runInNewContext } from 'node:vm'
-import { turnRecorder } from '../lib/transcript.js'
+import { put, turnRecorder } from '../lib/transcript.js'
 
 // Exercise the same helpers shipped in DSH's self-contained browser module.
 const source = readFileSync(
@@ -54,8 +54,105 @@ test('a stream groups concurrent commands once while preserving their own output
   assert.equal(toolSummary(done.calls, false).stopped, 0)
 })
 
-test('unpaired results survive truncation and groups never cross user, interactive, answer or turn boundaries', () => {
-  const orphan = result('lost')
+test('a large live or restored turn keeps commands paired at the 200-message boundary', () => {
+  for (const restored of [false, true]) {
+    const s = {
+      messages: [],
+      commandCount: 0,
+      thread: restored ? undefined : 'thread',
+    }
+    const record = turnRecorder(s, restored)
+    const emit = (item) => record('item/completed', { turnId: 'one', item })
+    if (restored)
+      emit({
+        type: 'userMessage',
+        id: 'prompt',
+        content: [{ type: 'text', text: 'task' }],
+      })
+    else put(s, { turnId: 'one', kind: '你', text: 'task' })
+    for (let i = 0; i < 92; i++)
+      emit({
+        type: 'commandExecution',
+        id: String(i),
+        command: 'cmd ' + i,
+        aggregatedOutput: 'output ' + i,
+        exitCode: i === 25 || i === 41 ? 2 : 0,
+      })
+    for (let i = 0; i < 13; i++)
+      emit({
+        type: 'agentMessage',
+        id: 'p' + i,
+        phase: 'commentary',
+        text: 'checking',
+      })
+    emit({
+      id: 'edit',
+      type: 'fileChange',
+      status: 'completed',
+      changes: [{ path: 'a', kind: { type: 'add' }, diff: 'ok' }],
+    })
+    emit({ type: 'agentMessage', id: 'reply', text: 'done' })
+    assert.equal(s.older, true)
+    assert.ok(s.messages.length <= 200)
+    assert.equal(s.messages[1].kind, '命令')
+    const rows = transcriptRows(s.messages)
+    assert.equal(rows.length, 3)
+    const [prompt, group, reply] = rows
+    assert.equal(prompt.text, 'task')
+    assert.equal(group.diff.kind, '差异')
+    assert.equal(group.calls.length, 92)
+    assert.equal(group.calls[0].message.text, 'cmd 1')
+    assert.equal(group.calls[0].result.text, 'output 1')
+    assert.equal(toolSummary(group.calls, false).errors, 2)
+    assert.equal(reply.text, 'done')
+  }
+})
+
+test('a result without a command stays expandable and uses normal exit, failure and interruption states', () => {
+  const success = result('lost')
+  const failure = result('failed', '退出码 2')
+  const interrupted = result('stopped', '命令中断')
+  const live = result('running', '执行中')
+  const rows = transcriptRows([
+    success,
+    failure,
+    interrupted,
+    live,
+    call('a'),
+    result('a'),
+  ])
+  assert.equal(rows.length, 1)
+  const [group] = rows
+  assert.equal(visibleToolSteps(group, false, false).length, 0)
+  assert.equal(group.calls.length, 5)
+  assert.equal(group.calls[0].result, success)
+  assert.equal(group.calls[1].result, failure)
+  assert.equal(group.calls[2].result, interrupted)
+  assert.equal(group.calls[3].result, live)
+  assert.equal(group.calls[4].message.text, 'command a')
+  const summary = toolSummary(group.calls, true)
+  assert.equal(summary.errors, 1)
+  assert.equal(summary.stopped, 1)
+  assert.equal(summary.pending, group.calls[3])
+})
+
+test('an ID-less result stays separate from real errors and does not steal another command', () => {
+  const output = message('退出码 0', 'standalone')
+  const error = message('错误', 'real failure')
+  const [group, notice] = transcriptRows([
+    output,
+    call('a'),
+    result('a'),
+    error,
+  ])
+  assert.equal(group.calls.length, 2)
+  assert.equal(group.calls[0].result, output)
+  assert.equal(group.calls[1].result.text, 'output a')
+  assert.equal(toolSummary(group.calls, false).errors, 0)
+  assert.equal(notice, error)
+})
+
+test('groups never cross user, interactive, answer or turn boundaries', () => {
   for (const boundary of [
     '你',
     '答复',
@@ -66,17 +163,10 @@ test('unpaired results survive truncation and groups never cross user, interacti
     '计划',
   ]) {
     const mid = message(boundary, 'important')
-    const rows = transcriptRows([
-      orphan,
-      call('a'),
-      mid,
-      call('b'),
-      call('c', 'two'),
-    ])
-    assert.equal(rows.length, 5)
-    assert.equal(rows[0], orphan)
-    assert.equal(rows[2], mid)
-    for (const i of [1, 3, 4]) assert.equal(rows[i].calls.length, 1)
+    const rows = transcriptRows([call('a'), mid, call('b'), call('c', 'two')])
+    assert.equal(rows.length, 4)
+    assert.equal(rows[1], mid)
+    for (const i of [0, 2, 3]) assert.equal(rows[i].calls.length, 1)
   }
   const note = { ...message('Codex', 'progress'), commentary: true }
   const diff = message('差异', 'patch')

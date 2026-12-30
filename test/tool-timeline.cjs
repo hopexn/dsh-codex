@@ -202,6 +202,39 @@ async function exercise(page) {
   assert.match(await groups.last().innerText(), /1 次失败/)
   await groups.last().click()
   await cx.getByText('退出码 2', { exact: true }).first().waitFor()
+
+  seen.stage = 'reopen a trimmed snapshot with a missing command'
+  await button('新会话').first().click()
+  await cx.locator('.cx-welcome').waitFor()
+  // Replay a pre-fix snapshot. The successful output precedes the tool group.
+  const sample = 'test/config.py:245: original output'
+  await page.route('**/api/codex?id=*', async (route) => {
+    const response = await route.fetch()
+    const json = await response.json()
+    if (json.messages?.length) {
+      json.list[0].older = true
+      json.messages.splice(1, 0, {
+        kind: '退出码 0',
+        text: sample,
+        commandId: 'trimmed',
+        turnId: json.messages[0].turnId,
+      })
+    }
+    await route.fulfill({ response, json })
+  })
+  await cx.locator('.cx-recent-row').first().click()
+  await cx.getByText('仅显示最近的会话内容').waitFor()
+  await toggle.filter({ hasText: '已运行 5 条命令' }).waitFor()
+  assert.equal(await cx.getByText(sample).count(), 0)
+  assert.equal(await cx.locator('.cx-thread .cx-notice.cx-error').count(), 0)
+  assert.match(await groups.last().innerText(), /1 次失败/)
+  await shot('tools-trimmed')
+  await toggle.press('Enter')
+  const missing = cx.locator('.cx-command').first()
+  await missing.locator('summary').press('Enter')
+  await missing.locator(output).filter({ hasText: sample }).waitFor()
+  assert.equal(await missing.locator('.cx-error').count(), 0)
+  await shot('tools-trimmed-open')
   assert.ok(seen.stream && !seen.failed && !seen.pageError && seen.count === 7)
   console.log(
     'PASS live progress with folded tools, streaming, keyboard expansion, drafts, terminal output, narrow dark mode and failures',

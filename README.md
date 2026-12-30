@@ -257,7 +257,7 @@ After two turns, the left margin shows a marker for each loaded turn. Hover for 
 
 Focus a marker and use ↑ or ↓ to preview adjacent turns, Enter to jump, and Esc to close the preview. The clock button at the top loads earlier messages while preserving the reading position.
 
-The panel remembers reading positions for up to 30 chats on the page and renders nearby replies on demand. Whole turns displaced from the live window can be paged back from the CLI. Very large individual turns can still be truncated.
+The panel remembers reading positions for up to 30 chats on the page and renders nearby replies on demand. Whole turns displaced from the live window can be paged back from the CLI. When a turn exceeds the display limits, earlier commands and their outputs are trimmed together. If an older record only has the output, expand it in the tool list.
 
 Choose **+ → Find in loaded messages** to search prompts, replies, and expanded command output. Use Enter and Shift+Enter to move between matches and Esc to close. Load earlier pages or use chat history search for older messages.
 
