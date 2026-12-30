@@ -2,6 +2,8 @@
 
 **English** · [简体中文](README_zh.md)
 
+> **内网快速安装**　先在运行 DSH 的机器上执行 `npm install -g @openai/codex --registry=https://npm.corp.kuaishou.com`（已有 CLI 可跳过）。在 DSH「插件 → 添加插件」中填入 `@ks-dsh/dsh_codex`，将「安装源 → 自定义地址」设为 `https://npm.corp.kuaishou.com`，安装并启用。若已启用本地版，请先停用它。
+
 Open **Codex** in the DeepSeek Harness (DSH) sidebar to work directly in a project, or ask DeepSeek to delegate a task from the main chat. Both use the Codex CLI on the machine running DSH, with its existing sign-in and model by default. You can also configure a [custom API](#custom-api). New chats start read-only unless you change the default.
 
 [Installation](#installation) · [Slash commands](#slash-commands) · [Configuration](#configuration) · [Tests](#tests)
@@ -26,17 +28,44 @@ Open **Codex** in the DeepSeek Harness (DSH) sidebar to work directly in a proje
 
 ## Installation
 
-1. Install Codex CLI on the machine running DSH. Check that `codex --version` works. You can sign in later from the panel.
-2. In a DSH chat, install the local plugin. Replace the example path with the absolute path to the directory containing this README and `cordis.patch.yml`.
+Install [`@ks-dsh/dsh_codex`](https://npm.corp.kuaishou.com/-/web/detail/@ks-dsh/dsh_codex) from the internal npm registry without cloning the repository. For a remote DSH instance, **the machine running DSH** needs access to the company network and a local installation of Codex CLI.
 
-   ```text
-   plugin_manager { action: "install_bundle", target: "/path/to/dsh_codex" }
-   ```
+### 1. Set up Codex CLI
 
-3. Restart DSH and open **Codex** in the sidebar. In **Codex workspaces**, select a project by name or click **+** to add one. If the pane is collapsed, click the floating sidebar icon at the upper left of the chat.
-4. If needed, use `/login`. Try `/review` to review uncommitted changes. To let Codex edit files, open `/permissions` and select **Allow project edits**.
+If `codex --version` prints a version, go to step 2. Otherwise, install Node.js and npm on the DSH host, then run the following commands.
 
-When updating a plugin loaded from a local directory, wait for active tasks to finish and restart DSH so the panel and host service run the same version.
+```sh
+npm install -g @openai/codex --registry=https://npm.corp.kuaishou.com
+codex --version
+```
+
+### 2. Install the plugin in DSH
+
+If the local bundle `@local/dsh-codex` is active, wait for running tasks to finish and disable it first to avoid registering Codex twice.
+
+1. Open **Plugins** in DSH and click **Add plugin**. If prompted, choose **Install a third-party plugin**.
+2. Enter `@ks-dsh/dsh_codex` in **Package name or address**.
+3. Expand **Registry**, select **Custom address**, and enter `https://npm.corp.kuaishou.com`.
+4. Click **Install**, then **Enable now**. If prompted, quit and restart DSH.
+
+### 3. Verify the installation
+
+Open **Codex** in the sidebar. In **Codex workspaces**, select a project or click **+** to add one. Use `/login` to check your account, [sign in](#account-and-settings), or [configure a custom API](#custom-api). Send “Reply with OK only” to verify that you receive a response.
+
+If the workspace pane is collapsed, click the floating sidebar icon at the upper left of the chat. Try `/review` to review uncommitted changes. To let Codex edit files, open `/permissions` and select **Allow project edits**.
+
+- **Download returns 401 or 403.** Check that the DSH host can reach the company network. Run `npm login --registry=https://npm.corp.kuaishou.com` as the user running DSH and retry. If 403 persists, check your read access to the package.
+- **DSH cannot find Codex CLI.** Run `command -v codex` on the host (`where.exe codex` on Windows). Set `executable` in the [plugin configuration](#configuration) to the absolute path of the executable and restart DSH.
+
+### Install from a local checkout (optional)
+
+For development, skip step 2 and run `npm run build` in the source directory. In a DSH chat, use the following command with the absolute path to the directory containing `package.json` and `cordis.patch.yml`.
+
+```text
+plugin_manager { action: "install_bundle", target: "/path/to/dsh_codex" }
+```
+
+After installing or updating the local plugin, wait for active tasks to finish and restart DSH so the panel and host service run the same version.
 
 > **Use a trusted personal DSH instance.** People who can access this plugin share the host account, chats, and permissions. The CLI may send project content to its configured model provider. See [Execution and storage](#execution-and-storage).
 

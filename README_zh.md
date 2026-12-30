@@ -26,16 +26,44 @@
 
 ## 安装
 
-1. 在运行 DSH 的机器上安装 Codex CLI，确认 `codex --version` 可用。可以稍后从插件登录。
-2. 在 DSH 会话中安装本地插件。将示例路径换成本仓库的绝对路径。
+在公司内网可以直接安装 [`@ks-dsh/dsh_codex`](https://npm.corp.kuaishou.com/-/web/detail/@ks-dsh/dsh_codex)，无需下载源码。使用远程 DSH 时，请确保**运行 DSH 的机器**能访问内网 npm，并在该机器上安装 Codex CLI。
 
-   ```text
-   plugin_manager { action: "install_bundle", target: "/path/to/dsh_codex" }
-   ```
+### 1. 准备 Codex CLI
 
-3. 重启 DSH，在左侧打开 **Codex**。在「Codex工作区」点击项目名，或点「＋」添加项目。工作区收起时，点页面左上方的浮动侧栏图标展开。
+如果 `codex --version` 已能显示版本号，直接进入第 2 步。否则先安装 Node.js 和 npm，再运行以下命令。
 
-已通过本地目录加载插件时，更新后需重启 DSH，确保页面和宿主服务使用同一版本。请先等待正在执行的任务结束。
+```sh
+npm install -g @openai/codex --registry=https://npm.corp.kuaishou.com
+codex --version
+```
+
+### 2. 在 DSH 中安装插件
+
+如果已启用本地版 `@local/dsh-codex`，请等任务结束后先停用它，避免重复注册 Codex 入口。
+
+1. 打开 DSH 的「插件」页面，点击「添加插件」。如果出现安装方式选项，选择「安装第三方插件」。
+2. 在「包名或地址」中填入 `@ks-dsh/dsh_codex`。
+3. 展开「安装源」，选择「自定义地址」，填入 `https://npm.corp.kuaishou.com`。
+4. 点击「安装」，完成后选择「立即启用」。如果提示重启，请完全退出并重新打开 DSH。
+
+### 3. 验证安装
+
+在左侧打开 **Codex**，在「Codex 工作区」选择项目或点击「＋」添加项目。输入 `/login` 查看登录状态，按需[登录账号](#账号和登录方式)或[配置独立 API](#独立-api)。发送「只回复 OK」确认能收到回复。
+
+如果工作区已收起，点击对话左上角的浮动侧栏图标即可展开。输入 `/review` 可审查未提交的改动。需要编辑文件时，输入 `/permissions` 并选择「允许修改项目」。
+
+- **下载时报 401 或 403**　确认 DSH 主机已连接内网，使用运行 DSH 的账号执行 `npm login --registry=https://npm.corp.kuaishou.com` 后重试。若仍报 403，请确认有该包的读取权限。
+- **找不到 Codex CLI**　在 DSH 主机上运行 `command -v codex`（Windows 使用 `where.exe codex`），将可执行文件的绝对路径填入[插件配置](#可选配置)的 `executable`，然后重启 DSH。
+
+### 从本地源码安装（可选）
+
+如需开发插件，可跳过第 2 步，在源码目录运行 `npm run build`，然后在 DSH 会话中用以下方式安装。将路径换成包含 `package.json` 和 `cordis.patch.yml` 的目录绝对路径。
+
+```text
+plugin_manager { action: "install_bundle", target: "/path/to/dsh_codex" }
+```
+
+安装或更新本地插件后，等正在执行的任务结束再重启 DSH，确保界面和宿主服务使用同一版本。
 
 ## 从 DeepSeek 主对话委派 Codex
 
