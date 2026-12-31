@@ -26,9 +26,9 @@ function GeneralPreferences({ prefs, save }) {
         ),
       ),
       line(
-        tr('显示回复下方的上下文用量'),
+        tr('回复下方显示上下文、Token 用量和速率'),
         toggle(
-          tr('显示回复下方的上下文用量'),
+          tr('回复下方显示上下文、Token 用量和速率'),
           prefs.showUsage,
           (showUsage) => save({ showUsage }),
         ),

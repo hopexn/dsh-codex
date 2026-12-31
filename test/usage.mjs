@@ -4,6 +4,70 @@ import assert from 'node:assert/strict'
 import { statSync, readFileSync } from 'node:fs'
 import { fixture } from './helpers/app-server.mjs'
 import { accountUsage, usageStore } from '../lib/usage.js'
+import { turnDiagnostics } from '../lib/diagnostics.js'
+
+test('one footer per turn, summing tokens across models without replay or child usage', (t) => {
+  const meter = usageStore(null, new Map())
+  t.after(() => meter.close())
+  const reply = { kind: 'Codex', turnId: 't', text: 'done' }
+  const s = {
+    id: 'chat', project: 'project', thread: 'main',
+    messages: [
+      { ...reply, text: 'first' },
+      reply,
+      { ...reply, commentary: true },
+      { ...reply, turnId: 'other' },
+    ],
+  }
+  const sample = (model, count, threadId = 'main', outputTokens = 20) =>
+    meter.codex(s, {
+      threadId, turnId: 't',
+      tokenUsage: {
+        total: { totalTokens: count },
+        last: {
+          totalTokens: 120, inputTokens: 100, cachedInputTokens: 10,
+          cacheWriteInputTokens: 5, outputTokens, reasoningOutputTokens: 3,
+        },
+      },
+    }, { model, account: 'CLI' })
+  const metrics = turnDiagnostics(s, Date.now, meter.turnUsage)
+  metrics.observe('turn/started', { turn: { id: 't' } })
+  sample('a', 1120)
+  sample('a', 1120)
+  sample('a', 1240)
+  sample('b', 1360)
+  sample('a', 1480, 'child')
+  metrics.observe('turn/completed', { turn: { id: 't', durationMs: 2400 } })
+  assert.notEqual(s.messages[1], reply)
+  assert.equal(s.messages.filter((m) => m.turnUsage).length, 1)
+  const usage = s.messages[1].turnUsage
+  assert.equal(meter.turnUsage('other', 'main', 't'), undefined)
+  assert.equal(meter.turnUsage('project', 'main', 'other'), undefined)
+  assert.deepEqual(usage, {
+    inputTokens: 300, cachedInputTokens: 30, outputTokens: 60, durationMs: 2400,
+  })
+  const source = readFileSync(new URL('../client/diagnostics.js', import.meta.url), 'utf8')
+  const turnRate = runInNewContext(source + ';turnRate', { language: () => 'en' })
+  assert.equal(turnRate(usage), '—')
+  assert.equal(turnRate({ ...usage, streamTokens: 30, streamMs: 500 }), '60 tok/s')
+  assert.equal(turnRate({ ...usage, streamTokens: 30, streamMs: 0 }), '—')
+  assert.equal(turnRate({ ...usage, durationMs: 0 }), '—')
+  assert.equal(turnRate({ outputTokens: 60 }), '—')
+  sample('a', 1480, 'main', null)
+  const partial = meter.turnUsage('project', 'main', 't')
+  assert.equal(partial.inputTokens, 400)
+  assert.equal(partial.cachedInputTokens, 40)
+  assert.equal(partial.outputTokens, null)
+  assert.equal(turnRate({ ...partial, durationMs: 3000 }), '—')
+  meter.codex(s, {
+    threadId: 'main', turnId: 't',
+    tokenUsage: {
+      total: { totalTokens: 1500 },
+      last: { totalTokens: 20, inputTokens: 19, outputTokens: 1 },
+    },
+  })
+  assert.equal(meter.turnUsage('project', 'main', 't').cachedInputTokens, null)
+})
 
 test('usage survives restarts, isolates projects, excludes inherited context and replays', (t) => {
   const { cwd } = fixture(t)

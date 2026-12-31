@@ -24,6 +24,68 @@ const { cacheRatio, quotaRows } = runInNewContext(
   { tr: (source) => source },
 )
 
+test('stream timing excludes first-token waits, parallel tools and approvals across calls', () => {
+  const s = { messages: [{ kind: 'Codex', turnId: 't' }] }
+  let time = 0
+  const { observe } = turnDiagnostics(s, () => time, () => ({ outputTokens: 300 }))
+  const delta = (itemId, at, turnId = 't') => {
+    time = at
+    observe('item/agentMessage/delta', { turnId, itemId, delta: 'private' })
+  }
+  const usage = (count) => observe('thread/tokenUsage/updated', {
+    turnId: 't',
+    tokenUsage: {
+      total: { totalTokens: count },
+      last: { totalTokens: 200, outputTokens: 100, reasoningOutputTokens: 40 },
+    },
+  })
+  observe('turn/started', { turn: { id: 't' } })
+  delta('a', 2000)
+  delta('a', 2100)
+  observe('dsh/request', { id: 'approval' })
+  time = 9000
+  observe('dsh/resolved', { id: 'approval' })
+  delta('a', 9200)
+  delta('a', 9600)
+  observe('item/completed', {
+    turnId: 't', item: { id: 'a', type: 'agentMessage' }, contentTokenCount: 15,
+  })
+  usage(200)
+  usage(200)
+  for (const id of ['cmd1', 'cmd2'])
+    observe('item/started', { item: { id, type: 'commandExecution' } })
+  time = 30000
+  for (const id of ['cmd1', 'cmd2'])
+    observe('item/completed', { item: { id, type: 'commandExecution' } })
+  usage(400) // Tool-only call, no timed text.
+  delta('child', 31000, 'other')
+  delta('child', 35000, 'other')
+  delta('b', 40000)
+  delta('b', 41500)
+  time = 43000
+  usage(600)
+  observe('turn/completed', { turn: { id: 't' } })
+  const timing = s.messages[0].turnUsage
+  assert.equal(timing.durationMs, 43000)
+  assert.equal(timing.streamMs, 2000)
+  assert.equal(timing.streamTokens, 75)
+  const saved = savedDiagnostics(s.diagnostics)
+  assert.doesNotMatch(JSON.stringify(saved), /private/)
+  const [row] = diagnosticRows([{ id: 't' }], saved)
+  assert.equal(row.streamMs, 2000)
+  assert.equal(row.streamTokens, 75)
+
+  observe('turn/started', { turn: { id: 'single' } })
+  delta('c', 50000, 'single')
+  time = 54000
+  observe('thread/tokenUsage/updated', {
+    turnId: 'single',
+    tokenUsage: { total: { totalTokens: 800 }, last: { totalTokens: 200, outputTokens: 100 } },
+  })
+  observe('turn/completed', { turn: { id: 'single' } })
+  assert.equal(s.diagnostics[1].streamMs, undefined)
+})
+
 test('per-turn counts exclude resume replay, duplicate and child events and weight input tokens', () => {
   const s = {}
   let time = 100

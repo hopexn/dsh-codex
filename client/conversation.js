@@ -780,6 +780,7 @@ function Transcript({
           insertExport,
         }),
         fork,
+        metrics: message.turnUsage && h(TurnUsage, { turn: message.turnUsage }),
         matched,
         streaming: activeStatus(session) && message === lastReply,
       })

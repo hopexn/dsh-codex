@@ -409,6 +409,52 @@ const toolLabels = {
   imageGeneration: '生成图片',
   imageView: '查看图片',
 }
+function turnRate({ streamTokens, streamMs }) {
+  if (!Number.isFinite(streamTokens) || streamTokens <= 0 ||
+      !Number.isFinite(streamMs) || streamMs <= 0)
+    return '—'
+  const rate = (streamTokens * 1000) / streamMs
+  const value = rate > 0 && rate < 0.01
+    ? '<0.01'
+    : rate.toLocaleString(language(), { maximumFractionDigits: 2 })
+  return value + ' tok/s'
+}
+
+function TurnUsage({ turn }) {
+  const { inputTokens, cachedInputTokens, outputTokens, durationMs } = turn
+  if (![inputTokens, cachedInputTokens, outputTokens].some(Number.isFinite))
+    return null
+  const ratio = cacheRatio(turn)
+  const hint = [
+    tr('本轮耗时') + ' ' + duration(durationMs),
+    tr('缓存命中率') + ' ' + ratio,
+    tr('流式输出耗时') + ' ' + duration(turn.streamMs),
+    tr('均速按流式输出片段估算，排除工具执行和等待时间。'),
+  ].join(' · ')
+  return tip(
+    hint,
+    h(
+      'span',
+      {
+        className: 'cx-usage cx-turn-usage',
+        role: 'group',
+        'aria-label': tr('本轮 Token 用量'),
+        tabIndex: 0,
+        title: hint,
+      },
+      h('span', null, tr('总输入') + ' ' + usageNumber(inputTokens)),
+      h(
+        'span',
+        null,
+        tr('其中缓存命中') + ' ' + usageNumber(cachedInputTokens),
+        ratio !== '—' && ' (' + ratio + ')',
+      ),
+      h('span', null, tr('输出') + ' ' + usageNumber(outputTokens)),
+      h('span', null, tr('均速') + ' ' + turnRate(turn)),
+    ),
+  )
+}
+
 function DiagnosticRow({ turn, live }) {
   const now = useClock(!!live)
   const access = {
@@ -469,6 +515,10 @@ function DiagnosticRow({ turn, live }) {
         tr('工具耗时'),
         timed ? duration(time) + (timed < total ? ' *' : '') : '—',
       ),
+      !live && cell(tr('总输入 Token'), usageNumber(turn.inputTokens)),
+      !live && cell(tr('其中缓存命中'), usageNumber(turn.cachedInputTokens)),
+      !live && cell(tr('输出 Token'), usageNumber(turn.outputTokens)),
+      !live && cell(tr('平均输出速率'), turnRate(turn)),
     ),
     total > 0 &&
       h(
@@ -554,6 +604,8 @@ function Diagnostics({ request, session, info }) {
       tr(
         '按时间倒序。模型调用按 CLI 返回的用量更新计数，缓存命中率按缓存输入占总输入的比例计算。工具耗时为各次执行之和，并行时可能超过本轮耗时。',
       ),
+      ' ',
+      tr('均速按流式输出片段估算，排除工具执行和等待时间。'),
     ),
     h(
       'div',

@@ -237,7 +237,7 @@ function canRenderMarkdown(text) {
     ui.MarkdownText && ui.MarkdownDelegateProvider && !text.includes('![')
   )
 }
-function Reply({ text, preview, fork, matched, streaming, documentName, original, fileRows, fileMention }) {
+function Reply({ text, preview, fork, metrics, matched, streaming, documentName, original, fileRows, fileMention }) {
   // Keep image destinations inert. DSH's general-purpose renderer would
   // otherwise fetch remote images embedded in untrusted model output.
   const native = canRenderMarkdown(text)
@@ -303,6 +303,7 @@ function Reply({ text, preview, fork, matched, streaming, documentName, original
         { className: 'cx-flex cx-reply-actions' },
         h(Copy, { text: original ?? text }),
         fork,
+        metrics,
       ),
   )
 }

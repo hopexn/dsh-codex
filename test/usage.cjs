@@ -15,7 +15,8 @@ async function respond(req, res) {
   for (const event of [
     { type: 'response.created', response: { id } },
     { type: 'response.output_item.added', item: { ...item, content: [] } },
-    { type: 'response.output_text.delta', delta: 'meter ok' },
+    { type: 'response.output_text.delta', delta: 'meter' },
+    { type: 'response.output_text.delta', delta: ' ok' },
     { type: 'response.output_item.done', item },
     {
       type: 'response.completed',
@@ -31,10 +32,13 @@ async function respond(req, res) {
         },
       },
     },
-  ])
+  ]) {
+    if (event.type === 'response.output_text.delta')
+      await new Promise((resolve) => setTimeout(resolve, event.delta === 'meter' ? 350 : 120))
     res.write(
       'event: ' + event.type + '\ndata: ' + JSON.stringify(event) + '\n\n',
     )
+  }
   res.end()
 }
 async function exercise(page, project, url, { restart }) {
@@ -51,6 +55,26 @@ async function exercise(page, project, url, { restart }) {
     .locator('.cx-result')
     .getByText('已完成', { exact: true })
     .waitFor()
+  const footer = () => cx().locator('.cx-turn-usage')
+  const shot = async (name) => {
+    if (process.env.TEST_SCREENSHOTS)
+      await cx().locator('.cx-reply').last().screenshot({
+        animations: 'disabled',
+        path: process.env.TEST_SCREENSHOTS + '/' + name + '.png',
+      })
+  }
+  const checkTokens = async () => {
+    await footer().getByText('总输入 2,000', { exact: true }).waitFor()
+    await footer().getByText('其中缓存命中 500 (25%)', { exact: true }).waitFor()
+    await footer().getByText('输出 101', { exact: true }).waitFor()
+    assert.doesNotMatch(await footer().innerText(), /[$]|单价|费用/)
+  }
+  await checkTokens()
+  const rate = (await footer().innerText()).match(/[\d,.]+ tok\/s/)?.[0]
+  assert.ok(rate)
+  await footer().focus()
+  await page.getByText(/均速按流式输出片段估算/).first().waitFor()
+  await page.keyboard.press('Tab')
   await send('/usage')
   const panel = () => cx().locator('.cx-usage-panel')
   const verify = async () => {
@@ -147,6 +171,15 @@ async function exercise(page, project, url, { restart }) {
   await choose('分组', '项目')
   assert.ok((await panel().innerText()).includes(project))
   await button('返回 Codex').click()
+  await checkTokens()
+  await shot('turn-tokens')
+  await send('/diagnostics')
+  const turn = cx().locator('.cx-turn-stats')
+  await turn.getByText(rate, { exact: true }).waitFor()
+  assert.doesNotMatch(await turn.innerText(), /[$]|单价|费用/)
+  for (const count of ['2,000', '500', '101'])
+    await turn.getByText(count, { exact: true }).waitFor()
+  await button('返回 Codex').click()
   await cx()
     .getByText(/本月本地用量已达提醒阈值/)
     .waitFor()
@@ -218,7 +251,21 @@ async function exercise(page, project, url, { restart }) {
     })
   await button('返回 Codex').click()
   assert.equal(await input().inputValue(), '保留草稿')
+  await shot('turn-tokens-dark')
+  assert.ok(await footer().evaluate((el) => el.scrollWidth <= el.clientWidth + 1))
   page = await restart()
+  const restored = await page.evaluate(async () => {
+    const { list: [session] } = await (await fetch('api/codex')).json()
+    const chat = await (await fetch('api/codex?id=' + session.id)).json()
+    return chat.messages.filter((m) => m.turnUsage).map((m) => m.turnUsage)
+  })
+  assert.equal(restored.length, 1)
+  assert.equal(restored[0].inputTokens, 2000)
+  assert.equal(restored[0].cachedInputTokens, 500)
+  assert.equal(restored[0].outputTokens, 101)
+  assert.equal(restored[0].streamTokens, 101)
+  assert.ok(restored[0].streamMs > 0)
+  assert.ok(restored[0].durationMs - restored[0].streamMs >= 300)
   await send('/usage')
   await verify()
   // Exercise both stack colors and the share calculation without real usage.

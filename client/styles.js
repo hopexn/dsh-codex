@@ -309,7 +309,7 @@ html:not([data-platform]) [data-sidebar-drawer] [data-global-panel] .dscx .cx-ba
 .dscx .cx-turn {padding:14px 0;font-variant-numeric:tabular-nums}
 .dscx .cx-turn+.cx-turn {border-top:1px solid var(--line)}
 .dscx .cx-turn-stats {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));margin:12px 0 2px;gap:10px}
-.dscx .cx-turn-stats strong {font-size:1.15em}
+.dscx .cx-turn-stats strong {font-size:1.15em;overflow-wrap:anywhere}
 .dscx .cx-turn small {display:block;font-size:inherit;margin:2px 0}
 .dscx .cx-turn details {margin-top:9px;color:var(--sub)}
 .dscx .cx-turn details div {padding:4px 8px}
@@ -534,6 +534,12 @@ body[data-ds-dark-theme] .dscx .cx-usage-trend {--usage-codex:#69b5ff;--usage-ds
 }
 .dscx .cx-result { color:var(--muted); margin-top:12px; font-size:.86em }
 .dscx .cx-usage { margin-left:auto; color:var(--muted); font-variant-numeric:tabular-nums }
+.dscx .cx-reply-actions { flex-wrap:wrap }
+.dscx .cx-turn-usage { display:flex; align-items:center; flex-wrap:wrap; justify-content:flex-end; gap:2px 14px; color:var(--sub); font-size:.86em; max-width:100%; overflow-wrap:anywhere }
+.dscx .cx-turn-usage:focus-visible { outline:2px solid var(--accent); outline-offset:2px; border-radius:4px }
+@container cx (max-width:540px) {
+  .dscx .cx-turn-usage { display:grid; grid-template-columns:auto auto; line-height:1.6 }
+}
 .dscx .cx-running { color:var(--accent) }
 .dscx .cx-error { color:var(--red); white-space:pre-wrap }
 .dscx .cx-success { color:var(--green) }
